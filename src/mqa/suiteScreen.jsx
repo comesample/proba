@@ -21,11 +21,13 @@ const pickMeta = (s) => Object.fromEntries(META.map((k) => [k, k === "items" ? [
 
 export function MqaSuiteScreen() {
   const [msg, flash] = useToast();
-  const { mqaSuites: suites = [], addMqaSuite, updateMqaSuite, removeMqaSuite, mqaCases = [], mqaPlans = [], mqaSystems = [], setMqaEditTc, goTo, setNavGuard } = useApp();
+  const { mqaSuites: suites = [], addMqaSuite, updateMqaSuite, removeMqaSuite, mqaCases = [], mqaPlans = [], mqaSystems = [], setMqaEditTc, goTo, setNavGuard, pendingSelect, setPendingSelect } = useApp();
   const plansOf = (id) => mqaPlans.filter((p) => (p.suiteIds || []).includes(id));
   const sysName = (id) => ((mqaSystems.find((s) => s.id === id) || {}).name || "—");
   const caseOf = (id) => mqaCases.find((c) => c.id === id) || null;
-  const [sel, setSel] = useState(suites[0] ? suites[0].id : null);
+  /* 케이스 편집 화면에서 스위트 이름을 눌러 왔으면 그 스위트를 연다 */
+  const [sel, setSel] = useState(() => (pendingSelect && pendingSelect.kind === "suite" && pendingSelect.dom === "MQA" ? pendingSelect.id : suites[0] ? suites[0].id : null));
+  useEffect(() => { if (pendingSelect && pendingSelect.kind === "suite" && pendingSelect.dom === "MQA") setPendingSelect(null); }, []);
   const selSuite = suites.find((x) => x.id === sel) || null;
   const [draft, setDraft] = useState(() => (selSuite ? pickMeta(selSuite) : null));
   const dirty = !!selSuite && !!draft && JSON.stringify(draft) !== JSON.stringify(pickMeta(selSuite));

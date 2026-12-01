@@ -23,10 +23,12 @@ const mixK = { "웹+API": "active", "API": "warn", "웹": "info" };
 
 export function FqaSuiteScreen() {
   const [msg, flash] = useToast();
-  const { fqaSuites: suites, addFqaSuite, updateFqaSuite, removeFqaSuite, fqaCases, fqaPlans = [], fqaSystems = [], setFqaEditTc, goto, setNavGuard } = useApp();
+  const { fqaSuites: suites, addFqaSuite, updateFqaSuite, removeFqaSuite, fqaCases, fqaPlans = [], fqaSystems = [], setFqaEditTc, goto, setNavGuard, pendingSelect, setPendingSelect } = useApp();
   const plansOf = (id) => fqaPlans.filter((p) => (p.suiteIds || []).includes(id));
   const caseOf = (id) => fqaCases.find((c) => c.id === id) || null;
-  const [sel, setSel] = useState(suites[0] ? suites[0].id : null);
+  /* 케이스 편집 화면에서 스위트 이름을 눌러 왔으면 그 스위트를 연다 */
+  const [sel, setSel] = useState(() => (pendingSelect && pendingSelect.kind === "suite" && pendingSelect.dom === "FQA" ? pendingSelect.id : suites[0] ? suites[0].id : null));
+  useEffect(() => { if (pendingSelect && pendingSelect.kind === "suite" && pendingSelect.dom === "FQA") setPendingSelect(null); }, []);
   const selSuite = suites.find((x) => x.id === sel) || null;
   const [draft, setDraft] = useState(() => (selSuite ? pickMeta(selSuite) : null));
   const dirty = !!selSuite && !!draft && JSON.stringify(draft) !== JSON.stringify(pickMeta(selSuite));

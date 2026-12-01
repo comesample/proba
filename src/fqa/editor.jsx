@@ -13,7 +13,7 @@ import * as AI from "./aiLogic.js";
 import { FqaGenModal, WebPickModal } from "./aiGen.jsx";
 import { ASSERTS, DIFF_CLS, DIFF_MARK, DS_MAX_ROWS, LOC_HINT, LOC_PH, LV, REQ_METHODS, VAL_PH, assertDef, fieldDiff, fullCodeWarns, hasBody, isStatusTarget, lcsDiff, parseAssert, reqJoin, reqParts, respCond, simCode, simRun, stepErrors, stepKey, stepText, stepsToCode } from "./stepLogic.js";
 export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
-  const { commitFqaCase, addFqaCase, setFqaCaseStatus, updateFqaSuite, fqaSuites, fqaCases, fqaRuns, fqaSystems, datasets, debugEnv, setDebugEnv, setNavGuard } = useApp();
+  const { commitFqaCase, addFqaCase, setFqaCaseStatus, updateFqaSuite, fqaSuites, fqaCases, fqaRuns, fqaSystems, datasets, debugEnv, setDebugEnv, setNavGuard, goList } = useApp();
   const [msg, flash] = useToast();
   const [status, setStatus] = useState(tc && tc.status ? tc.status : "검토중");
   const stEK = { "승인": "pass", "검토중": "warn", "초안": "draft" };
@@ -347,7 +347,7 @@ export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
           <Card className="p-3">
             <div className="mb-2 text-xs font-semibold text-slate-500">포함된 스위트</div>
             {usedIn.length ? <div className="space-y-1">{usedIn.map((su) => { const k = (su.items || []).indexOf(tc.id); return (
-              <div key={su.id} className="text-xs text-slate-700">{su.name} <span className="text-slate-500">· {k + 1}번째{k > 0 ? " · 앞: " + su.items[k - 1] : ""}{su.acctRole ? " · " + su.acctRole : ""}</span></div>
+              <div key={su.id} className="flex items-center justify-between gap-2 text-xs text-slate-700"><span className="min-w-0 truncate">{su.name} <span className="text-slate-500">· {k + 1}번째{su.acctRole ? " · " + su.acctRole : ""}</span></span><button onClick={() => goList("fqa-suites", { kind: "suite", dom: "FQA", id: su.id })} className="shrink-0 text-sky-700 hover:underline">순서 편집 →</button></div>
             ); })}</div> : <div className="text-xs text-slate-500">없음 — 스위트에 넣어야 실행 계획에서 돕니다</div>}
             {usesAcct && <div className="mt-2 text-xs text-slate-500">스텝이 계정 변수(<span className="font-mono text-sky-600">{"${계정 ID}"}</span>)를 씁니다 — 어느 역할의 계정인지는 스위트가 정합니다.</div>}
             {(() => { const rest = fqaSuites.filter((su) => !(su.items || []).includes(tc.id)); const isSaved = fqaCases.some((c) => c.id === tc.id); return rest.length > 0 && (
@@ -377,7 +377,6 @@ export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
               <div className="flex shrink-0 items-center gap-2"><span className="font-mono text-xs text-slate-500">{saved ? "rev " + curRev : "새 케이스"}</span><Badge kind={isFull ? "warn" : "active"}>{LV[committed]} 관리</Badge><Badge kind={stEK[status] || "warn"}>{saved ? status : "초안"}</Badge></div>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 border-t border-slate-200 pt-3">
-              <div className="flex items-center gap-3"><span className="w-24 shrink-0 text-xs text-slate-500">포함된 스위트</span><span className="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm text-slate-700" title="케이스는 스위트를 모릅니다 — 스위트 화면에서 넣고 순서를 정합니다">{usedIn.length ? usedIn.map((su) => su.name).join(" · ") : "없음"}</span></div>
               <div className="flex items-center gap-3"><span className="w-24 shrink-0 text-xs text-slate-500">작업 환경</span><div className="min-w-0 flex-1">
                 <Select value={refKey(dbg)} onChange={(e) => { const o = dbgOpts.find((x) => refKey(x) === e.target.value); if (o) setDebugEnv({ systemId: o.systemId, env: o.env }); }}>
                   {dbgOpts.length === 0 && <option>맞는 환경 없음</option>}

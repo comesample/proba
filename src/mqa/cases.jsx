@@ -335,7 +335,7 @@ const ValInput = ({ value, onChange, vars }) => {
 
 /* ═══════════ 에디터 ═══════════ */
 export function MqaCaseEditor({ tc, isNew, onDirty, onOpen }) {
-  const { addMqaCase, commitMqaCase, updateMqaCase, mqaCases = [], mqaSystems = [], mqaSuites = [], mqaRunners = [], goTo, lockMqaDevice, releaseMqaDevice, setNavGuard, mqaWork = {}, setMqaWork, setMqaCaseStatus, variables = [] } = useApp();
+  const { addMqaCase, commitMqaCase, updateMqaCase, mqaCases = [], mqaSystems = [], mqaSuites = [], mqaRunners = [], goTo, lockMqaDevice, releaseMqaDevice, setNavGuard, mqaWork = {}, setMqaWork, setMqaCaseStatus, variables = [] , updateMqaSuite, goList} = useApp();
   const [msg, flash] = useToast();
   const [d, setD] = useState(() => clone(pickFields(tc)));
   const [gen, setGen] = useState(false);       // AI 생성 진행 창
@@ -438,6 +438,13 @@ export function MqaCaseEditor({ tc, isNew, onDirty, onOpen }) {
   /* 이 케이스가 포함된 스위트 — 시작 상태(로그인 등)와 계정 역할은 스위트가 정한다 */
   const usedIn = isNew ? [] : SL.suitesOfCase(mqaSuites, tc.id);
   const usesAcct = (d.steps || []).some((s) => /\$\{계정/.test(String(s.val || "")));
+  /* 스위트에 넣기 — 끝에 넣는다 (순서는 스위트 화면에서). 저장된 케이스만 (웹 편집 화면과 같은 방식) */
+  const [addSu, setAddSu] = useState("");
+  const addToSuite = () => {
+    const su = mqaSuites.find((x) => String(x.id) === String(addSu)); if (!su) return;
+    updateMqaSuite(su.id, { items: [...(su.items || []), tc.id] }); setAddSu("");
+    flash(su.name + " 끝에 넣었습니다" + (tc.status !== "승인" ? " — 승인 전에는 그 스위트가 실행되지 않습니다" : ""));
+  };
 
   /* 저장 = 새 리비전. 저장하면 검토중으로 — 미확정이 남거나 스텝이 없으면 초안으로 남는다 */
   const target = unresolved > 0 || synErr > 0 || (!isFull && !d.steps.length) || (isFull && !String(d.code || "").trim()) ? "초안" : "검토중";
@@ -615,9 +622,14 @@ export function MqaCaseEditor({ tc, isNew, onDirty, onOpen }) {
           <Card className="p-3">
             <div className="mb-2 text-xs font-semibold text-slate-500">포함된 스위트</div>
             {usedIn.length ? <div className="space-y-1">{usedIn.map((su) => (
-              <div key={su.id} className="text-xs text-slate-700">{su.name} <span className="text-slate-500">· {(su.items || []).indexOf(tc.id) + 1}번째{(su.items || []).indexOf(tc.id) > 0 ? " · 앞: " + su.items[(su.items || []).indexOf(tc.id) - 1] : ""}</span></div>
+              <div key={su.id} className="flex items-center justify-between gap-2 text-xs text-slate-700"><span className="min-w-0 truncate">{su.name} <span className="text-slate-500">· {(su.items || []).indexOf(tc.id) + 1}번째</span></span><button onClick={() => goList("mqa-suites", { kind: "suite", dom: "MQA", id: su.id })} className="shrink-0 text-sky-700 hover:underline">순서 편집 →</button></div>
             ))}</div> : <div className="text-xs text-slate-500">아직 없습니다 — 승인 후 스위트에 넣어야 실행 계획에서 돕니다.</div>}
-            <button onClick={() => goTo("mqa-suites")} className="mt-2 text-xs text-sky-600 hover:text-sky-700">스위트에서 편집 →</button>
+            {(() => { const rest = mqaSuites.filter((su) => !(su.items || []).includes(tc.id)); return rest.length > 0 && (
+              <div className="mt-2 flex gap-1.5">
+                <div className="min-w-0 flex-1"><Select value={addSu} onChange={(e) => setAddSu(e.target.value)} disabled={isNew}><option value="">{isNew ? "저장한 뒤 넣을 수 있습니다" : "스위트에 넣기…"}</option>{rest.map((su) => <option key={su.id} value={su.id}>{su.name}</option>)}</Select></div>
+                <Btn disabled={!addSu} onClick={addToSuite}>넣기</Btn>
+              </div>
+            ); })()}
             {usesAcct && <div className="mt-2 text-xs text-slate-500">스텝이 계정 변수(<span className="font-mono text-sky-600">{"${계정 ID}"}</span>)를 씁니다 — 어느 역할의 계정인지는 스위트가 정합니다. 디버그 실행은 작업 환경의 첫 계정을 씁니다.</div>}
           </Card>
           {d.pre && <Card className="p-3"><div className="mb-1 text-xs font-semibold text-slate-500">사전조건 (가져온 원문)</div><div className="text-xs text-slate-600">{d.pre}</div><div className="mt-1 text-xs text-slate-500">로그인 상태에서 시작해야 한다면, 이 케이스를 넣는 스위트에서 앞 순서에 로그인 케이스를 두세요.</div></Card>}
@@ -636,7 +648,6 @@ export function MqaCaseEditor({ tc, isNew, onDirty, onOpen }) {
           </div>
           <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 border-t border-slate-200 pt-3">
             <FieldRow label="대상 앱"><ReadonlyField value={(sys ? sys.name : "—") + " · Android"} title="대상 앱은 케이스를 만들 때 정해지며 바꿀 수 없습니다 — 로케이터가 앱마다 다르기 때문입니다" /></FieldRow>
-            <FieldRow label="포함된 스위트"><ReadonlyField value={usedIn.length ? usedIn.map((su) => su.name).join(" · ") : "없음"} title="케이스는 스위트를 모릅니다 — 스위트 화면에서 넣고 순서를 정합니다" /></FieldRow>
             <FieldRow label="작업 환경 · 버전"><div className="flex gap-2"><div className="min-w-0 flex-1"><EnvSelect envs={envs} value={dbgEnv} onChange={setDbgEnv} /></div><div className="w-40 shrink-0"><Select value={wb ? wb.id : ""} onChange={(e) => setWbId(e.target.value)} disabled={!dbg0 || !dbg0.builds.length}>{dbg0 && dbg0.builds.length ? dbg0.builds.map((b, i) => <option key={b.id} value={b.id}>v{b.ver}{i === 0 ? " · 최신" : ""}{BV.verifiedVers({ ...tc, baseBuild: d.baseBuild }).includes(b.ver) ? " ✓" : ""}</option>) : <option value="">앱 파일 없음</option>}</Select></div></div></FieldRow>
             <FieldRow label="작업 단말"><DeviceSelect devs={devs} value={devId} onChange={setDevId} build={buildObj} /></FieldRow>
           </div>
