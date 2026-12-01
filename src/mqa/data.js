@@ -53,6 +53,15 @@ export const INIT_MQA_SYSTEMS = [
         { role: "일반", acct: "qa_user01", secretRef: "${stg_test_pw}" },
         { role: "로그인 전용", acct: "qa_login01", secretRef: "${stg_test_pw}" },
       ] },
+    /* 운영 — 실제 사용자 데이터가 있는 환경. 운영주의 케이스가 든 계획을 여기로 만들면 경고가 뜬다 */
+    { env: "운영", prod: true, deploy: { mode: "수동" },
+      apiBase: "https://api.example.com", apiTokenRef: "${prod_api_token}",
+      app: { platform: "Android", appId: "com.example.shop", builds: [
+        { id: "B-103", ver: "3.1.4", code: 30104, minSdk: 26, file: "shop-prod-3.1.4.apk", size: 77.6 * MB, at: "2026-10-21 09:30", by: "박지영", note: "운영 배포본", _sim: { web: true, url: "https://m.example.com/main" } },
+      ] },
+      accts: [
+        { role: "일반", acct: "qa_prod_user01", secretRef: "${prod_test_pw}" },
+      ] },
   ] },
   { id: 2, name: "샘플 멤버십 앱", platforms: ["Android"], envs: [
     { env: "스테이징", prod: false, deploy: { mode: "수동" },
@@ -121,7 +130,7 @@ export const INIT_MQA_CASES = [
     proc: [{ t: "로그인한다", e: "" }, { t: "마이 탭을 누른다", e: "" }, { t: "주문 내역을 누른다", e: "\"주문 내역\"이 보인다" }],
     steps: [] },
   /* 흐름용 케이스 — 로그인은 하지 않는다. 스위트에서 로그인 케이스 뒤에 둔다 (예전에는 로그인 스텝을 복사해 들고 있었다) */
-  { id: "TC-006", name: "장바구니 비우기", systemId: 1, tags: "", status: "승인", origin: "직접 작성", level: "Low-Code", code: "", mismatch: false, baseBuild: "3.2.0",
+  { id: "TC-006", name: "장바구니 비우기", systemId: 1, tags: "", status: "승인", origin: "직접 작성", level: "Low-Code", code: "", mismatch: false, baseBuild: "3.2.0", prodCaution: true,
     pre: "", lastDry: { at: "10:20", build: "3.2.0", env: "스테이징", result: "통과" },
     proc: [{ t: "장바구니 탭에서 전체 삭제를 누른다", e: "\"장바구니가 비어 있습니다\"가 보인다" }],
     steps: [
