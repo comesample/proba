@@ -336,7 +336,9 @@ export function MqaTargetScreen() {
           <div className="text-xs text-slate-500">생성 {sys.createdBy || "—"} · {sys.createdAt || "—"} · 수정 {sys.updatedBy || "—"} · {sys.updatedAt || "—"}</div>
           <CheckPanel check={check} last={last} devs={devs} dev={dev} setDevId={setDevId} build={chkB} builds={builds} buildId={chkB ? chkB.id : ""} setBuildId={(v) => { setChkId(v); setCheck(null); }} onRun={runCheck} goTo={goTo} />
 
+          {/* 두 열을 따로 쌓는다 — 왼쪽: 앱 · API(접점), 오른쪽: 테스트 계정. 계정이 늘어도 왼쪽 카드 사이가 벌어지지 않게 */}
           <div className="grid grid-cols-2 items-start gap-3">
+            <div className="space-y-3">
             {/* 앱 (Android) — FQA '접점' 자리. 파일 작업은 즉시 반영 */}
             <Card className="space-y-3 p-4">
               <div className="flex items-center justify-between">
@@ -377,10 +379,7 @@ export function MqaTargetScreen() {
               <div className="text-xs text-slate-500">버전·빌드 번호·앱 ID·최소 지원 OS는 파일에서 자동으로 읽습니다. 괄호 안 숫자가 빌드 번호이고, <span className="text-slate-700">최신</span>은 빌드 번호가 가장 높은 버전입니다. 테스트할 버전은 케이스 편집(작업 버전)과 실행 계획(최신 또는 특정 버전)에서 고릅니다.</div>
             </Card>
 
-            {/* 테스트 계정 — 공용 카드 (FQA 와 같음) */}
-            <AcctPoolCard roles={roles} accts={cfg.accts} onAccts={(v) => setEnvCfg({ accts: v })} onAddRole={addRole} onDelRole={delRole} envName={env.env} prod={env.prod} secretInput={secretRef} />
-
-            {/* API — 계정과 같은 자리에 둔다. 둘 다 "케이스가 모르는 환경 정보" 이고 실행할 때 주입된다.
+            {/* API — 앱 아래. 계정과 함께 "케이스가 모르는 환경 정보" 이고 실행할 때 주입된다.
                 케이스에는 'GET /v1/cart' 처럼 경로만 적히고, 앞의 주소는 여기서 붙는다. */}
             <Card className="space-y-3 p-4">
               <div className="text-sm font-semibold text-slate-800">API</div>
@@ -392,6 +391,9 @@ export function MqaTargetScreen() {
               </Field>
               {!String(cfg.apiBase || "").trim() && <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-700">Base URL 이 없습니다 — 이 환경에서는 <span className="font-semibold">요청·응답 검증 스텝이 실패</span>합니다. UI 스텝만 있는 케이스는 영향이 없습니다.</div>}
             </Card>
+            </div>
+            {/* 테스트 계정 — 공용 카드 (FQA 와 같음) */}
+            <AcctPoolCard roles={roles} accts={cfg.accts} onAccts={(v) => setEnvCfg({ accts: v })} onAddRole={addRole} onDelRole={delRole} envName={env.env} prod={env.prod} secretInput={secretRef} />
           </div>
         </div>
       </div>
