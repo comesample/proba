@@ -28,6 +28,7 @@ import * as PR from "./perfRun.js";
 import { PerfResultView, PerfRunDetail, perfProg } from "./perfResult.jsx";
 import { PerfConfig } from "./perfPlan.jsx";
 import { PlanDevices } from "./planDevices.jsx";
+import { SuiteRolePick } from "../common/SuiteRolePick.jsx";
 import { PerfRegression, PerfDashSection } from "./perfAnalysis.jsx";
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ReferenceLine } from "recharts";
 import { C, TOOLTIP } from "../common/theme.js";
@@ -63,8 +64,8 @@ export const planBlock = (p, ctx, scheduled, editPreempt, buildOverride, queueOk
   if (p.purpose === "성능") { const pb = PF.perfBlock(p.perf || PF.PERF0, casesOfPlan(p, ctx.cases, ctx.suites)); if (pb) return pb; }
   else {
     if (!casesOfPlan(p, ctx.cases, ctx.suites).length) return "조건에 맞는 승인 케이스가 없습니다";
-    const mr = SL.missingRoles(p, ctx.suites, ctx.cases, e);
-    if (mr.length) return "스위트 '" + mr[0].s.name + "' 의 계정 역할 '" + mr[0].role + "' 이(가) " + e.env + " 환경에 없습니다 — 대상·환경에서 계정을 추가하세요";
+    const ai = SL.acctIssue(p, ctx.suites, ctx.cases, e);
+    if (ai) return ai;
   }
   /* 단말 — 러너 1곳 + 단말 n대. 쓸 수 있는 단말이 하나라도 있으면 실행한다 (못 쓰는 단말은 그 회차에서 제외 · 기록) */
   const { runner, all, devs } = planDevs(ctx.runners, p);
@@ -137,7 +138,7 @@ const planOf = ({ items, build, env, plan }) => {
   });
 };
 /* 계정 슬롯 — 여러 단말이 같은 계정으로 동시에 돌면 데이터(장바구니 등)가 꼬인다.
-   계획이 쓰는 역할마다 환경의 계정 수를 보고, 그 최솟값만큼만 동시에 돈다 (나머지 단말은 앞 단말이 끝난 뒤 · FQA 병렬과 같은 규칙) */
+   계획이 쓰는 역할(스위트별)마다 환경의 계정 수를 보고, 그 최솟값만큼만 동시에 돈다 (나머지 단말은 앞 단말이 끝난 뒤 · FQA 병렬과 같은 규칙) */
 const acctSlots = (items, env, n) => {
   const roles = [...new Set(items.filter((it) => !it.skip && it.acctRole).map((it) => it.acctRole))];
   if (!roles.length) return n;
@@ -380,8 +381,8 @@ const Empty = ({ icon: Icon, title, hint, children }) => (
 
 /* ═══════════ 실행 계획 ═══════════ */
 /* purpose — 기능 검증 | 성능 측정. 만든 뒤에는 바꾸지 않는다 (이력 · 추이가 섞이지 않게 — 대상 앱 · 환경과 같은 규칙) */
-const P0 = (sys) => ({ name: "", purpose: "기능", systemId: sys ? sys.id : 0, env: sys && sys.envs[0] ? sys.envs[0].env : "", buildId: "", suiteIds: [], runnerId: "", devIds: [], retry: 1, onfail: "계속 진행", gate: 90, status: "초안", schedule: SCHED0, perf: PF.PERF0 });
-const PLAN_KEYS = ["name", "purpose", "systemId", "env", "buildId", "suiteIds", "runnerId", "devIds", "retry", "onfail", "gate", "status", "schedule", "perf"];
+const P0 = (sys) => ({ name: "", purpose: "기능", systemId: sys ? sys.id : 0, env: sys && sys.envs[0] ? sys.envs[0].env : "", suiteRoles: {}, buildId: "", suiteIds: [], runnerId: "", devIds: [], retry: 1, onfail: "계속 진행", gate: 90, status: "초안", schedule: SCHED0, perf: PF.PERF0 });
+const PLAN_KEYS = ["name", "purpose", "systemId", "env", "suiteRoles", "buildId", "suiteIds", "runnerId", "devIds", "retry", "onfail", "gate", "status", "schedule", "perf"];
 /* 스케줄은 의미 있는 값만 비교한다 — 공통 스케줄 컴포넌트는 처음 그릴 때(개발 모드의 StrictMode 재실행 포함)
    ev 를 { newBuild: false } 처럼 채워 내보내므로, 원본 {} 와 글자 그대로 비교하면 바꾸지 않아도 '미저장 변경' 이 뜬다 */
 const normSched = (s) => { const x = { ...SCHED0, ...(s || {}) }; return { mode: x.mode, freq: x.freq, time: x.time, dow: +x.dow, dom: +x.dom, cron: x.cron, tz: x.tz, active: x.active !== false, newBuild: !!(x.ev && x.ev.newBuild) }; };
@@ -413,7 +414,12 @@ export function MqaPlanScreen() {
   const del = (p) => { if (!window.confirm(p.name + " 계획을 삭제할까요?")) return; removeMqaPlan(p.id); setSelId(null); setD(null); flash(p.name + " 삭제됨"); };
   const save = () => { updateMqaPlan(sel.id, { ...pickPlan(d), name: d.name.trim() || sel.name }); setD(null); flash("계획 저장됨"); };
 
-  const Head = <PageToolbar desc="무엇을(앱 · 환경 · 케이스) 어디서(단말) 언제(예약) 돌릴지 정합니다" />;
+  /* 스위트 + 스위트별 계정 역할 — 공용 컴포넌트 (FQA 와 같음). 역할 목록은 대상 앱의 역할 */
+  const rolePick = (p, onChange) => { const pe = envOfPlan(mqaSystems, p); return (
+    <SuiteRolePick suites={mqaSuites.filter((s) => s.systemId === p.systemId)} value={p.suiteIds} roles={p.suiteRoles} onChange={onChange}
+      appRoles={SL.appRoles(pe.sy)} acctN={(r) => SL.acctsOfRole(pe.e, r).length} envName={p.env} usesAcct={(s) => SL.suiteUsesAcct(s, mqaCases)} />
+  ); };
+  const Head = <PageToolbar desc="무엇을(앱 · 환경 · 케이스) 누구로(계정) 어디서(단말) 언제(예약) 돌릴지 정합니다" />;
   const addModal = addOpen && (
     <Portal><div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setAddOpen(false)}>
       <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
@@ -430,7 +436,7 @@ export function MqaPlanScreen() {
                 {mqaSystems.flatMap((sy) => sy.envs.map((en) => <option key={sy.id + en.env} value={sy.id + "|" + en.env}>{sy.name} · {en.env}</option>))}
               </Select>
             </Field>
-            <Field label={"스위트 (다중 선택)" + (nf.purpose === "성능" ? " — 앱 시작 · 유휴만 잴 거면 비워도 됩니다" : "")}><SuitePick suites={mqaSuites.filter((s) => s.systemId === nf.systemId)} value={nf.suiteIds} onChange={(v) => setNf({ ...nf, suiteIds: v })} /></Field>
+            <Field label={"스위트 · 계정 역할" + (nf.purpose === "성능" ? " — 앱 시작 · 유휴만 잴 거면 비워도 됩니다" : "")}>{rolePick(nf, (ids, r) => setNf({ ...nf, suiteIds: ids, suiteRoles: r }))}</Field>
             <div className="text-xs text-slate-500">초안으로 만들어집니다 — {nf.purpose === "성능" ? "러너 · 단말 · 측정 항목 · 지표 · 합격 기준" : "러너 · 단말 · 예약"}은 상세에서 정합니다.</div>
         </div>
         <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3.5"><Btn onClick={() => setAddOpen(false)}>취소</Btn><Btn kind="primary" icon={Plus} onClick={create}>계획 생성</Btn></div>
@@ -459,6 +465,9 @@ export function MqaPlanScreen() {
   const caution = e && e.prod ? cs.filter((c) => c.prodCaution) : [];
   /* 실행 못 하는 스위트와 이유 — 🔴 조용히 빼지 않는다 (중간 하나가 빠지면 흐름이 끊기므로 통째로 막힌다) */
   const notes = SL.planSuiteNotes(d, mqaSuites, mqaCases);
+  /* 누구로 — 스위트마다 계정 역할을 계획이 정한다 (스위트는 계정을 모른다) */
+  const nDev = (d.devIds || []).length;
+  const slot = acctSlots(SL.runItems(d, mqaCases, mqaSuites), e, nDev);
   return (
     <div className="space-y-4">{Head}
       <div className="grid grid-cols-12 gap-4">
@@ -495,7 +504,8 @@ export function MqaPlanScreen() {
                   {d.buildId && !builds.some((x) => x.id === d.buildId) && <option value={d.buildId}>삭제된 버전</option>}
                 </Select>
               </Field>
-              <Field label="스위트 (다중 선택)"><SuitePick suites={mqaSuites.filter((s) => s.systemId === d.systemId)} value={d.suiteIds} onChange={(v) => set({ suiteIds: v })} /></Field>
+              <Field label="스위트 · 계정 역할" hint="스위트마다 어느 역할의 계정으로 돌지 고릅니다 — 계정 ID · 비밀번호는 대상·환경에서 주입">{rolePick(d, (ids, r) => set({ suiteIds: ids, suiteRoles: r }))}</Field>
+              {slot < nDev && <div className="-mt-2 text-xs text-amber-700">단말 {nDev}대 중 {slot}대씩 동시에 돕니다 — 역할의 계정 수만큼만 동시에 로그인할 수 있습니다 (같은 계정 동시 로그인 방지)</div>}
               <div className={"rounded-lg border px-3 py-2 text-xs " + (cs.length ? "border-slate-200 bg-slate-50 text-slate-600" : "border-amber-200 bg-amber-50 text-amber-700")}>
                 {cs.length ? <>대상 케이스 <b className="font-semibold text-sky-700">{cs.length}건</b> <span className="font-mono text-slate-500">{cs.map((c) => c.id).join(", ")}</span></> : d.purpose === "성능" ? "스위트 없음 — 앱 시작 · 유휴만 잽니다" : "조건에 맞는 승인 케이스가 없습니다 — 실행해도 0건입니다"}
                 {notes.filter((n) => n.block).map((n) => <div key={n.s.id} className="mt-0.5 text-amber-700">{n.s.name} 실행 불가 — {n.block}</div>)}
@@ -534,10 +544,6 @@ export function MqaPlanScreen() {
     </div>
   );
 }
-const SuitePick = ({ suites, value, onChange }) => (
-  <div className="grid grid-cols-2 gap-2">{suites.map((x) => { const on = (value || []).includes(x.id); return <button key={x.id} onClick={() => onChange(on ? value.filter((s) => s !== x.id) : [...(value || []), x.id])} className={"rounded-lg border px-2 py-1.5 text-left text-xs " + (on ? "border-sky-500 bg-sky-100 text-sky-700" : "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200")}>{x.name}<span className="ml-1 text-slate-500">· {(x.items || []).length}건</span></button>; })}</div>
-);
-
 /* ═══════════ 실행 ═══════════
    FQA 실행 화면과 같은 배치 — 좌: 지금 실행 · 실행 큐 / 우: 선택한 실행의 진행 상세
    MQA 특성: 병목은 단말 → 단말별 대기열 · 사용 가능 단말 · 오늘 실행 불가를 KPI 로, 진행 상세에 단말 화면

@@ -1,6 +1,7 @@
 // ============================================================
 // MQA 스위트 — 위에서부터 순서대로 실행하는 흐름 하나 (방식 구분 없음)
-//   suite { id, name, desc, systemId, acctRole, items: [caseId...] }
+//   suite { id, name, desc, systemId, items: [caseId...] }
+//   · 스위트는 계정을 모른다 — 어디서(환경) · 누구로(스위트별 계정 역할) 는 실행 계획이 정한다 (plan.suiteRoles)
 //   · 앱을 한 번 열고 순서대로 이어서 실행한다. 앞 케이스가 끝난 화면·데이터에서 다음 케이스가 시작한다
 //   · 앞이 실패하면 뒤는 건너뜀 (앞 단계가 시작 상태를 만들기 때문)
 //   · 로그인이 필요하면 1번에 로그인 케이스를 둔다. 서로 무관한 검증은 스위트를 작게 나눈다
@@ -43,7 +44,7 @@ export const planSuiteNotes = (p, suites, cases) => planSuites(p, suites).map((s
 export const runItems = (p, cases, suites, onlySuites) => {
   const out = [];
   planSuites(p, suites).forEach((s) => {
-    const base = { suiteId: s.id, suiteName: s.name, acctRole: s.acctRole || "" };
+    const base = { suiteId: s.id, suiteName: s.name, acctRole: ((p.suiteRoles || {})[s.id]) || "" };
     const block = suiteBlock(s, cases);
     let broken = "";
     suiteCases(s, cases).forEach((c) => {
@@ -57,7 +58,23 @@ export const runItems = (p, cases, suites, onlySuites) => {
      🔑 케이스 ID 로 고르지 않는다 — 로그인처럼 여러 스위트에 든 케이스가 한 곳에서 실패해도 나머지 스위트까지 돌게 된다 */
   return out.filter((it) => onlySuites.includes(it.suiteId));
 };
-/* 계획의 스위트가 쓰는 계정 역할이 그 환경에 있는가 — 없으면 ${계정 ID} 가 비어 로그인이 실패한다 */
-export const missingRoles = (p, suites, cases, env) => planSuites(p, suites)
-  .filter((s) => s.acctRole && !suiteBlock(s, cases) && !((env && env.accts) || []).some((a) => a.role === s.acctRole))
-  .map((s) => ({ s, role: s.acctRole }));
+/* 그 환경에 계정이 있는 역할 */
+export const rolesOf = (env) => [...new Set(((env && env.accts) || []).map((a) => a.role).filter(Boolean))];
+/* 대상 앱의 역할 목록 — 대상·환경에서 한 번 정한다. 예전 데이터(목록 없음)는 환경 계정의 역할에서 모은다 */
+export const appRoles = (sys) => (sys ? (sys.roles || [...new Set((sys.envs || []).flatMap((e) => (e.accts || []).map((a) => a.role)).filter(Boolean))]) : []);
+export const acctsOfRole = (env, role) => ((env && env.accts) || []).filter((a) => !role || a.role === role);
+/* 계획의 계정 문제 — 스위트별 역할 기준. 없으면 "".
+   · 계정을 쓰는 케이스가 든 스위트인데 '계정 안 씀' → ${계정 ID} 가 비어 로그인이 실패한다
+   · 고른 역할의 계정이 이 환경에 없다 → 주입할 값이 없다 */
+/* 계정을 쓰는 케이스 — 스텝이나 스크립트가 ${계정 ID} · ${계정 비밀번호} 를 쓴다 */
+export const usesAcct = (c) => !!c && ((c.steps || []).some((x) => /\$\{계정/.test(String(x.val || ""))) || /\$\{계정/.test(String(c.code || "")));
+export const suiteUsesAcct = (s, cases) => suiteCases(s, cases).some(usesAcct);
+export const acctIssue = (p, suites, cases, env) => {
+  for (const s of planSuites(p, suites)) {
+    if (suiteBlock(s, cases)) continue;
+    const r = ((p.suiteRoles || {})[s.id]) || "";
+    if (!r && suiteUsesAcct(s, cases)) return "스위트 '" + s.name + "' 에 계정을 쓰는 케이스가 있습니다 — 계획에서 이 스위트의 계정 역할을 고르세요";
+    if (r && !acctsOfRole(env, r).length) return "스위트 '" + s.name + "' 의 계정 역할 '" + r + "' 계정이 " + ((env && env.env) || "") + " 환경에 없습니다 — 대상·환경에서 계정을 추가하거나 역할을 바꾸세요";
+  }
+  return "";
+};

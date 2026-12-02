@@ -7,6 +7,7 @@ import { useApp } from "../common/context.js";
 import { DEFAULT_SCHED, effWorkers, envCovers, fqaEvents, outerChecks, schedKey, suiteNm, surfacesOf } from "./logic.js";
 import { TG } from "./parts.jsx";
 import * as SL from "./suiteLogic.js";
+import { SuiteRolePick } from "../common/SuiteRolePick.jsx";
 export function FqaPlanScreen() {
   const { fqaSuites, fqaSystems, fqaCases, fqaRuns, addFqaRun, updateFqaRun, fqaPlans, addFqaPlan, updateFqaPlan, removeFqaPlan, jiraConfig, datasets, setNavGuard, goTo } = useApp();
   const [msg, flash] = useToast();
@@ -17,7 +18,7 @@ export function FqaPlanScreen() {
   const labelOf = (ref) => { const o = targetOpts.find((t) => keyOf(t) === keyOf(ref)); return o ? o.label : "미지정"; };
   const defRef = targetOpts[0] ? { systemId: targetOpts[0].systemId, env: targetOpts[0].env } : { systemId: 0, env: "" };
   const [addOpen, setAddOpen] = useState(false);
-  const [nf, setNf] = useState({ name: "", targetRef: defRef, suites: [] });
+  const [nf, setNf] = useState({ name: "", targetRef: defRef, suites: [], suiteRoles: {} });
   const [selId, setSelId] = useState(fqaPlans[0] ? fqaPlans[0].id : null);
   /* 🔴 계획이 0건일 때 가짜 계획(id:0)으로 폼을 렌더하면 안 된다 —
      저장을 눌러도 updateFqaPlan(0, …)이 매칭되지 않아 조용히 무동작이고, 화면은 "저장됨"이라고 말한다.
@@ -26,7 +27,13 @@ export function FqaPlanScreen() {
   const [name, setName] = useState((sel || {}).name || "");
   const [targetRef, setTargetRef] = useState((sel || {}).targetRef || defRef);
   const [suites, setSuites] = useState((sel || {}).suiteIds || []);
-  const toggleSuite = (n) => setSuites((s) => (s.includes(n) ? s.filter((x) => x !== n) : [...s, n]));
+  const [suiteRoles, setSuiteRoles] = useState((sel || {}).suiteRoles || {});   // 누구로 — 스위트마다 계정 역할 (스위트는 계정을 모른다)
+  const sysOf = (ref) => (fqaSystems || []).find((s) => s.id === (ref || {}).systemId) || null;
+  /* 스위트 + 스위트별 계정 역할 — 공용 컴포넌트 (MQA 와 같음). 역할 목록은 대상의 역할 */
+  const rolePick = (ref, ids, rm, onChange) => (
+    <SuiteRolePick suites={fqaSuites} value={ids} roles={rm} onChange={onChange} appRoles={SL.appRoles(sysOf(ref))}
+      acctN={(r) => SL.acctsOfRole(envOf(ref), r).length} envName={(ref || {}).env || ""} usesAcct={(s) => SL.suiteUsesAcct(s, fqaCases)} />
+  );
   const [brow, setBrow] = useState((sel || {}).brow || ["Chromium"]);
   const [res, setRes] = useState((sel || {}).res || "1920×1080");
   const [workers, setWorkers] = useState((sel || {}).workers || "4");
@@ -44,7 +51,7 @@ export function FqaPlanScreen() {
   const toggleB = (b) => setBrow(brow.includes(b) ? brow.filter((x) => x !== b) : [...brow, b]);
   /* 실행 대상 = 고른 스위트를 통째로 (태그 필터 없음 — 중간 케이스가 빠지면 흐름이 끊긴다)
      승인 전 · 삭제된 케이스가 든 스위트는 실행 불가 — 아래에 이유를 보여준다 (suiteLogic) */
-  const draftPlan = { suiteIds: suites };
+  const draftPlan = { suiteIds: suites, suiteRoles };
   const planCases = SL.casesOfPlanSuites(draftPlan, fqaCases, fqaSuites).filter((c) => !c.quarantined);
   const blockedNotes = SL.planSuiteNotes(draftPlan, fqaSuites, fqaCases).filter((n) => n.block);
   const planTargets = planCases.length;
@@ -67,13 +74,13 @@ export function FqaPlanScreen() {
   // 운영주의 — 대상이 운영(prod) 환경인데 실데이터를 건드리는 케이스가 섞였을 때 경고(막지 않음)
   const isProdTarget = !!(envOf(targetRef) || {}).prod;
   const cautionCases = isProdTarget ? planCases.filter((c) => c.prodCaution) : [];
-  const pick = (p) => { setSelId(p.id); setName(p.name); setTargetRef(p.targetRef || defRef); setSuites(p.suiteIds || []); setBrow(p.brow || ["Chromium"]); setRes(p.res || "1920×1080"); setWorkers(p.workers || "4"); setRetry(p.retry != null ? p.retry : 1); setOnfail(p.onfail || "계속 진행"); setVideo(p.video || "녹화 안 함"); setApiTimeout(p.timeout != null ? p.timeout : 30); setGate(p.gate != null ? p.gate : 95); setPlanStatus(p.status || "초안"); setSched(p.schedule || DEFAULT_SCHED); setJira(p.jira || { override: false }); };
-  const saveCfg = () => { const nm = name.trim() || sel.name; updateFqaPlan(sel.id, { name: nm, targetRef, suiteIds: suites, brow, res, workers, retry, onfail, video, timeout: apiTimeout, gate, status: planStatus, jira, schedule: sched, sched: (sched && sched.summary) || "예약 없음" }); flash(nm + " 설정 저장됨"); };
-  const dirty = !sel ? false : JSON.stringify({ name, targetRef, suites, brow, res, workers, retry, onfail, video, timeout: apiTimeout, gate, status: planStatus, jira }) !== JSON.stringify({ name: sel.name, targetRef: sel.targetRef || defRef, suites: sel.suiteIds || [], brow: sel.brow || ["Chromium"], res: sel.res || "1920×1080", workers: sel.workers || "4", retry: sel.retry != null ? sel.retry : 1, onfail: sel.onfail || "계속 진행", video: sel.video || "녹화 안 함", timeout: sel.timeout != null ? sel.timeout : 30, gate: sel.gate != null ? sel.gate : 95, status: sel.status || "초안", jira: sel.jira || { override: false } }) || schedKey(sched) !== schedKey((sel || {}).schedule || DEFAULT_SCHED);
+  const pick = (p) => { setSelId(p.id); setName(p.name); setTargetRef(p.targetRef || defRef); setSuites(p.suiteIds || []); setSuiteRoles(p.suiteRoles || {}); setBrow(p.brow || ["Chromium"]); setRes(p.res || "1920×1080"); setWorkers(p.workers || "4"); setRetry(p.retry != null ? p.retry : 1); setOnfail(p.onfail || "계속 진행"); setVideo(p.video || "녹화 안 함"); setApiTimeout(p.timeout != null ? p.timeout : 30); setGate(p.gate != null ? p.gate : 95); setPlanStatus(p.status || "초안"); setSched(p.schedule || DEFAULT_SCHED); setJira(p.jira || { override: false }); };
+  const saveCfg = () => { const nm = name.trim() || sel.name; updateFqaPlan(sel.id, { name: nm, targetRef, suiteIds: suites, suiteRoles, brow, res, workers, retry, onfail, video, timeout: apiTimeout, gate, status: planStatus, jira, schedule: sched, sched: (sched && sched.summary) || "예약 없음" }); flash(nm + " 설정 저장됨"); };
+  const dirty = !sel ? false : JSON.stringify({ name, targetRef, suites, suiteRoles, brow, res, workers, retry, onfail, video, timeout: apiTimeout, gate, status: planStatus, jira }) !== JSON.stringify({ name: sel.name, targetRef: sel.targetRef || defRef, suites: sel.suiteIds || [], suiteRoles: sel.suiteRoles || {}, brow: sel.brow || ["Chromium"], res: sel.res || "1920×1080", workers: sel.workers || "4", retry: sel.retry != null ? sel.retry : 1, onfail: sel.onfail || "계속 진행", video: sel.video || "녹화 안 함", timeout: sel.timeout != null ? sel.timeout : 30, gate: sel.gate != null ? sel.gate : 95, status: sel.status || "초안", jira: sel.jira || { override: false } }) || schedKey(sched) !== schedKey((sel || {}).schedule || DEFAULT_SCHED);
   /* 사이드바 이동은 화면 안의 dirty를 모른다 — 전역 가드에 등록하고 떠날 때 해제한다 */
   useEffect(() => { setNavGuard(dirty ? "저장하지 않은 변경이 있습니다. 이동하면 사라집니다.\n\n이동할까요?" : null); return () => setNavGuard(null); }, [dirty]);
   const choosePlan = (p) => { if (p.id === sel.id) return; if (dirty && !window.confirm("저장하지 않은 변경이 있습니다. 이동하시겠습니까?")) return; pick(p); };
-  const createPlan = () => { const nm = nf.name.trim(); if (!nm) { flash("계획 이름을 입력하세요"); return; } if (!nf.suites.length) { flash("스위트를 1개 이상 선택하세요"); return; } const id = Math.max(0, ...fqaPlans.map((x) => x.id)) + 1; const np = { id, name: nm, targetRef: nf.targetRef, suiteIds: nf.suites, sched: "예약 없음", status: "초안", brow: ["Chromium"], res: "1920×1080", workers: "4", retry: 1, onfail: "계속 진행", video: "녹화 안 함", timeout: 30, gate: 95 }; addFqaPlan(np); pick(np); setAddOpen(false); setNf({ name: "", targetRef: defRef, suites: [] }); flash(nm + " 계획 생성 (초안)"); };
+  const createPlan = () => { const nm = nf.name.trim(); if (!nm) { flash("계획 이름을 입력하세요"); return; } if (!nf.suites.length) { flash("스위트를 1개 이상 선택하세요"); return; } const id = Math.max(0, ...fqaPlans.map((x) => x.id)) + 1; const np = { id, name: nm, targetRef: nf.targetRef, suiteIds: nf.suites, suiteRoles: nf.suiteRoles, sched: "예약 없음", status: "초안", brow: ["Chromium"], res: "1920×1080", workers: "4", retry: 1, onfail: "계속 진행", video: "녹화 안 함", timeout: 30, gate: 95 }; addFqaPlan(np); pick(np); setAddOpen(false); setNf({ name: "", targetRef: defRef, suites: [], suiteRoles: {} }); flash(nm + " 계획 생성 (초안)"); };
   const delPlan = (pl) => { if (!window.confirm(pl.name + " 계획을 삭제할까요?")) return; removeFqaPlan(pl.id); if (selId === pl.id) { const rest = fqaPlans.filter((x) => x.id !== pl.id); setSelId(rest[0] ? rest[0].id : null); } flash(pl.name + " 삭제됨"); };
   /* 빈 상태 — 계획은 대상·승인 케이스가 있어야 의미가 있다. 선행 조건까지 확인해 어디부터 해야 하는지 알린다. */
   if (!sel) {
@@ -140,12 +147,8 @@ export function FqaPlanScreen() {
                   {targetOpts.map((t) => <option key={keyOf(t)} value={keyOf(t)}>{t.label}</option>)}
                 </Select>
               </Field>
-              <Field label="대상 스위트 (다중 선택)" hint="스위트마다 위에서부터 순서대로 실행합니다">
-                <div className="grid grid-cols-2 gap-2">
-                  {fqaSuites.map((x) => (
-                    <button key={x.id} onClick={() => toggleSuite(x.id)} className={"rounded-lg border px-2 py-1.5 text-left text-xs " + (suites.includes(x.id) ? "border-sky-500 bg-sky-100 text-sky-700" : "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200")}>{x.name} <span className="text-slate-500">· {(x.items || []).length}건</span></button>
-                  ))}
-                </div>
+              <Field label="스위트 · 계정 역할" hint="스위트마다 위에서부터 순서대로 실행합니다 · 어느 역할의 계정으로 돌지 스위트마다 고릅니다">
+                {rolePick(targetRef, suites, suiteRoles, (ids, r) => { setSuites(ids); setSuiteRoles(r); })}
               </Field>
               {suites.length === 0 && <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-700">⚠ 스위트를 1개 이상 선택하세요.</div>}
               {blockedNotes.map((n) => <div key={n.s.id} className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-700">{n.s.name} 실행 불가 — {n.block}</div>)}
@@ -248,13 +251,7 @@ export function FqaPlanScreen() {
                   {targetOpts.map((t) => <option key={keyOf(t)} value={keyOf(t)}>{t.label}</option>)}
                 </Select>
               </Field>
-              <Field label="대상 스위트 (다중 선택)">
-                <div className="grid grid-cols-2 gap-2">
-                  {fqaSuites.map((x) => (
-                    <button key={x.id} onClick={() => setNf({ ...nf, suites: nf.suites.includes(x.id) ? nf.suites.filter((s) => s !== x.id) : [...nf.suites, x.id] })} className={"rounded-lg border px-2 py-1.5 text-left text-xs " + (nf.suites.includes(x.id) ? "border-sky-500 bg-sky-100 text-sky-700" : "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200")}>{x.name}</button>
-                  ))}
-                </div>
-              </Field>
+              <Field label="스위트 · 계정 역할">{rolePick(nf.targetRef, nf.suites, nf.suiteRoles, (ids, r) => setNf({ ...nf, suites: ids, suiteRoles: r }))}</Field>
               <div className="text-xs text-slate-500">생성 시 <span className="text-slate-700">초안</span> 상태로 추가됩니다 — 실행 옵션·스케줄은 상세 설정에서 이어서 정의합니다.</div>
             </div>
             <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3.5"><Btn onClick={() => setAddOpen(false)}>취소</Btn><Btn kind="primary" icon={Plus} onClick={createPlan}>계획 생성</Btn></div>

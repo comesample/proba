@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, ClipboardList, Copy, Globe, Plus, RefreshC
 import { Badge, Btn, Card, Field, Input, PageToolbar, Portal, SEL_CARD, SEL_IDLE, Select, Toast, useToast } from "../common/ui.jsx";
 import { useApp } from "../common/context.js";
 import { VarRefInput } from "../common/VarRefInput.jsx";
+import { AcctPoolCard, rolesOfSys } from "../common/AcctPoolCard.jsx";
 import { TG } from "./parts.jsx";
 /* ═══════════ 10. 대상·환경 (대상→환경 계층) ═══════════ */
 /* 환경 이름은 실행 계획의 참조 키(targetRef.env) — 대상 안에서 유니크해야 한다 */
@@ -41,6 +42,7 @@ export function FqaTargetScreen() {
   const [ef, setEf] = useState({ env: "개발", webUrl: "", apiUrl: "" });
   const [draft, setDraft] = useState({});
   const [nameDraft, setNameDraft] = useState(null);
+  const [rolesDraft, setRolesDraft] = useState(null);   // 테스트 계정 역할 — 대상에서 한 번 정한다 (모든 환경 공통)
   const stK = { "연결됨": "pass", "미확인": "warn", "오류": "fail" };
   /* 🔴 신규 조직은 대상이 0건으로 시작한다 — sys.envs 접근 전에 막지 않으면 첫 화면에서 터진다.
      지금은 "최소 1개 유지" 가드 덕에 도달하지 않지만, 실 구현에서는 반드시 겪는 상태다. */
@@ -63,14 +65,26 @@ export function FqaTargetScreen() {
   const hasApi = !!cfg.apiUrl;
   const apiT = (cfg.apiAuth || {}).type || "없음";
   const verMode = (cfg.deploy || {}).mode || "수동";
-  const dirty = Object.keys(draft).length > 0 || (nameDraft !== null && nameDraft !== ((sys || {}).name || ""));
+  const savedRoles = rolesOfSys(sys);
+  const roles = rolesDraft || savedRoles;
+  const dirty = Object.keys(draft).length > 0 || (nameDraft !== null && nameDraft !== ((sys || {}).name || "")) || (rolesDraft !== null && JSON.stringify(rolesDraft) !== JSON.stringify(savedRoles));
   /* 사이드바 이동은 화면 안의 dirty를 모른다 — 전역 가드에 등록하고 떠날 때 해제한다 */
   useEffect(() => { setNavGuard(dirty ? "저장하지 않은 변경이 있습니다. 이동하면 사라집니다.\n\n이동할까요?" : null); return () => setNavGuard(null); }, [dirty]);
   // 접점·인증이 바뀌면 이전 연결 결과는 무효 → 미확인으로 되돌린다
   const invalidates = ["webUrl", "apiUrl", "apiAuth", "access"].some((k) => k in draft);
-  const saveCfg = () => { updateFqaSystem(sys.id, { ...(nameDraft !== null ? { name: nameDraft } : {}), envs: sys.envs.map((e, i) => (i === envIdx ? { ...e, ...draft, ...(invalidates ? { status: "미확인" } : {}) } : e)) }); setDraft({}); setNameDraft(null); setTest(null); flash("설정 저장됨" + (invalidates ? " · 연결 테스트 필요" : "")); };
-  const guardSwitch = (fn) => { if (dirty && !window.confirm("저장하지 않은 변경이 있습니다. 이동하시겠습니까?")) return; setDraft({}); setNameDraft(null); fn(); };
-  useEffect(() => { setDraft({}); setNameDraft(null); }, [(sys || {}).id]);
+  /* 역할을 지우면 모든 환경의 그 역할 계정도 지운다 — 저장할 때 반영 */
+  const keepRoles = (accts) => (accts || []).filter((a) => !a.role || roles.includes(a.role));
+  const saveCfg = () => { updateFqaSystem(sys.id, { ...(nameDraft !== null ? { name: nameDraft } : {}), ...(rolesDraft ? { roles: rolesDraft } : {}), envs: sys.envs.map((e, i) => { const x = i === envIdx ? { ...e, ...draft, ...(invalidates ? { status: "미확인" } : {}) } : e; return rolesDraft ? { ...x, accts: keepRoles(x.accts) } : x; }) }); setDraft({}); setNameDraft(null); setRolesDraft(null); setTest(null); flash("설정 저장됨" + (invalidates ? " · 연결 테스트 필요" : "")); };
+  const guardSwitch = (fn) => { if (dirty && !window.confirm("저장하지 않은 변경이 있습니다. 이동하시겠습니까?")) return; setDraft({}); setNameDraft(null); setRolesDraft(null); fn(); };
+  useEffect(() => { setDraft({}); setNameDraft(null); setRolesDraft(null); }, [(sys || {}).id]);
+  const addRole = (r) => { if (roles.includes(r)) { flash("이미 있는 역할입니다"); return false; } setRolesDraft([...roles, r]); };
+  const delRole = (r) => {
+    const ps = (fqaPlans || []).filter((p) => (p.targetRef || {}).systemId === sys.id && Object.values(p.suiteRoles || {}).includes(r));
+    if (ps.length) { flash("실행 계획이 쓰고 있어 지울 수 없습니다 — " + ps.map((p) => p.name).join(", ")); return; }
+    const n = sys.envs.reduce((k, e, i) => k + ((i === envIdx ? cfg.accts : e.accts) || []).filter((a) => a.role === r).length, 0);
+    if (n && !window.confirm("'" + r + "' 역할을 지우면 모든 환경의 이 역할 계정 " + n + "개도 함께 지워집니다 (설정 저장 시).\n\n지울까요?")) return;
+    setRolesDraft(roles.filter((x) => x !== r));
+  };
   const envSlug = { "스테이징": "stg", "운영": "prod", "개발": "dev" }[(env || {}).env] || "env";
   const hookUrl = "https://proba.co.kr/api/hooks/t" + ((sys || {}).id || 0) + "-" + envSlug + "-3f9a2c";
   const choose = (i) => guardSwitch(() => { setSel(i); setEnvIdx(0); setTest(null); });
@@ -92,9 +106,6 @@ export function FqaTargetScreen() {
     if (!window.confirm(env.env + " 환경을 삭제할까요?")) return;
     guardSwitch(() => { updateFqaSystem(sys.id, { envs: sys.envs.filter((_, i) => i !== envIdx) }); setEnvIdx(0); flash(env.env + " 환경 삭제됨"); });
   };
-  const delAcct = (idx) => { setEnvCfg({ accts: (cfg.accts || []).filter((_, j) => j !== idx) }); flash("계정 삭제됨"); };
-  const updAcct = (idx, patch) => setEnvCfg({ accts: (cfg.accts || []).map((a, j) => (j === idx ? { ...a, ...patch } : a)) });
-  const appendAcct = () => setEnvCfg({ accts: [...(cfg.accts || []), { role: "", acct: "", secretRef: "" }] });
 
   /* 연결 테스트 — 목업이라 실제 HTTP는 못 쏘지만, 설정 유효성만으로 실패 판정이 가능하다.
      그래야 status 배지가 의미를 갖는다. */
@@ -143,7 +154,7 @@ export function FqaTargetScreen() {
   const addTarget = () => {
     if (!tf.name.trim()) { flash("대상 이름을 입력하세요"); return; }
     if (!tf.webUrl.trim() && !tf.apiUrl.trim()) { flash("웹 또는 API 접점 중 하나 이상을 입력하세요"); return; }
-    const ns = { id: Date.now(), name: tf.name, envs: [{ env: tf.env, webUrl: tf.webUrl, apiUrl: tf.apiUrl, status: "미확인", ver: "-", prod: tf.env === "운영", accts: [] }] };
+    const ns = { id: Date.now(), name: tf.name, roles: ["일반 사용자"], envs: [{ env: tf.env, webUrl: tf.webUrl, apiUrl: tf.apiUrl, status: "미확인", ver: "-", prod: tf.env === "운영", accts: [] }] };
     guardSwitch(() => { addFqaSystem(ns); setSel(0); setEnvIdx(0); setModal(null); flash("대상이 추가되었습니다"); });
   };
   const addEnv = () => {
@@ -227,28 +238,8 @@ export function FqaTargetScreen() {
             <Field label="API Base URL"><Input value={cfg.apiUrl || ""} onChange={(e) => setEnvCfg({ apiUrl: e.target.value })} placeholder="https://api-stg.onmarket.io" className="font-mono text-xs" /></Field>
           </Card>
 
-          {/* 계정 풀 — 웹 로그인은 '흐름'이므로 케이스가 수행한다. 환경은 '누구로' 만 제공한다. */}
-          <Card className="p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="text-sm font-semibold text-slate-800">계정 풀</div>
-              <button onClick={appendAcct} className="text-xs text-sky-600">+ 계정</button>
-            </div>
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 px-1 text-xs text-slate-500">
-                <span className="w-20 shrink-0">역할</span><span className="w-28 shrink-0">계정 ID</span><span className="flex-1">비밀번호 (변수 참조)</span><span className="w-4" />
-              </div>
-              {(cfg.accts || []).map((aR, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <div className="w-20 shrink-0"><Input value={aR.role || ""} onChange={(e) => updAcct(i, { role: e.target.value })} placeholder="일반" /></div>
-                  <div className="w-28 shrink-0"><Input value={aR.acct} onChange={(e) => updAcct(i, { acct: e.target.value })} placeholder="qa_user02" className="font-mono text-xs" /></div>
-                  <div className="min-w-0 flex-1">{secretRef(aR.secretRef, (val) => updAcct(i, { secretRef: val }), "${stg_test_pw}")}</div>
-                  <button onClick={() => delAcct(i)} className="shrink-0 text-slate-500 hover:text-red-600" title="계정 삭제"><X size={12} /></button>
-                </div>
-              ))}
-              {(!cfg.accts || cfg.accts.length === 0) && <div className="px-1 py-2 text-xs text-slate-500">이 환경의 계정이 없습니다 — + 계정으로 추가</div>}
-            </div>
-            <div className="text-xs text-slate-500">케이스의 <span className="text-slate-500">실행 계정 역할</span>과 같은 역할의 계정이 <span className="font-mono text-sky-600">{"${계정 ID}"}</span>·<span className="font-mono text-sky-600">{"${계정 비밀번호}"}</span>로 주입됩니다.</div>
-          </Card>
+          {/* 테스트 계정 — 공용 카드 (MQA 와 같음) */}
+          <AcctPoolCard roles={roles} accts={cfg.accts} onAccts={(v) => setEnvCfg({ accts: v })} onAddRole={addRole} onDelRole={delRole} envName={env.env} prod={env.prod} secretInput={secretRef} />
 
 
           {hasApi && (

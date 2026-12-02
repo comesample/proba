@@ -288,7 +288,7 @@ const exportSuiteSpec = (suite, cases) => {
   });
   const text = [
     "// " + suite.name + (suite.desc ? " — " + suite.desc : "") + " · PROBA 에서 내보냄",
-    "// 위에서부터 순서대로 실행하고, 앞이 실패하면 뒤는 건너뜁니다" + (suite.acctRole ? " · 계정 역할 " + suite.acctRole : ""),
+    "// 위에서부터 순서대로 실행하고, 앞이 실패하면 뒤는 건너뜁니다 · 계정은 PROBA_VARS 로 넘긴다 (PROBA 에서는 실행 계획이 고른 역할의 계정)",
     "import { test, expect, type Page } from '@playwright/test';",
     "const V = JSON.parse(process.env.PROBA_VARS || '{}');        // 계정 · 공통 변수 — 실행할 때 넘긴다",
     "",

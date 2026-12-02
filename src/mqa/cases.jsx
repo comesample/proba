@@ -11,7 +11,7 @@
 // 상태: 초안 → 검토중 → 승인 (FQA 와 동일. 저장하면 검토중, 미확정이 남으면 초안으로 저장)
 // ============================================================
 import { useState, useEffect, useRef, Fragment } from "react";
-import { Info, XCircle, Sparkles, MousePointerClick, Play, Upload, FileText, FileCode, Plus, Save, X, Trash2, ChevronLeft, ChevronDown, CheckCircle2, AlertTriangle, Search, Code2, RefreshCw, Smartphone, Pencil, Copy, History, ArrowRight, Layers, Tag, GripVertical, Lock, MoreHorizontal, Braces, KeyRound, ShieldCheck } from "lucide-react";
+import { Info, Wrench, XCircle, Sparkles, MousePointerClick, Play, Upload, FileText, FileCode, Plus, Save, X, Trash2, ChevronLeft, ChevronDown, CheckCircle2, AlertTriangle, Search, Code2, RefreshCw, Smartphone, Pencil, Copy, History, ArrowRight, Layers, Tag, GripVertical, Lock, MoreHorizontal, Braces, KeyRound, ShieldCheck } from "lucide-react";
 import { Card, Badge, Btn, Field, Input, Select, Modal, Toast, useToast, PageToolbar, Portal } from "../common/ui.jsx";
 import { useApp } from "../common/context.js";
 import * as L from "./caseLogic.js";
@@ -38,7 +38,8 @@ const unresolvedOfCase = (c) => (c.level === "Full-Code" ? (String(c.code || "")
 const envBuildObj = (e) => BV.latestBuild(e);
 const envBuild = (e) => (envBuildObj(e) || {}).ver || "";
 // apiBase 를 같이 넘긴다 — 디버그 실행에서 API 스텝이 이 값을 본다(없으면 실패)
-const envsOf = (sys) => ((sys && sys.envs) || []).map((e) => ({ env: e.env, build: envBuild(e), buildObj: envBuildObj(e), builds: BV.buildsOf(e), prod: e.prod, apiBase: e.apiBase || "" }));
+const acctText = (a) => (a.role ? a.role + " · " : "") + a.acct;
+const envsOf = (sys) => ((sys && sys.envs) || []).map((e) => ({ env: e.env, build: envBuild(e), buildObj: envBuildObj(e), builds: BV.buildsOf(e), prod: e.prod, apiBase: e.apiBase || "", accts: e.accts || [] }));
 const taCls = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500";
 const Hdr = ({ icon: Icon, title, desc, badge }) => (
   <div className="mb-1 flex items-center gap-2"><Icon size={16} className="text-sky-600" /><span className="text-sm font-semibold text-slate-900">{title}</span>{badge && <Badge kind="active">{badge}</Badge>}{desc && <span className="text-xs text-slate-500">{desc}</span>}</div>
@@ -435,9 +436,8 @@ export function MqaCaseEditor({ tc, isNew, onDirty, onOpen }) {
   const orphan = hasProc ? d.steps.filter((s) => !(s.n >= 1 && s.n <= d.proc.length)) : [];
   const changedN = hasProc ? d.proc.map((p, k) => (L.procChanged(p, stepsOf(k + 1).length > 0) ? k + 1 : 0)).filter(Boolean) : [];
 
-  /* 이 케이스가 포함된 스위트 — 시작 상태(로그인 등)와 계정 역할은 스위트가 정한다 */
+  /* 이 케이스가 포함된 스위트 — 작업 설정의 '먼저 실행' 기본값으로 쓴다 */
   const usedIn = isNew ? [] : SL.suitesOfCase(mqaSuites, tc.id);
-  const usesAcct = (d.steps || []).some((s) => /\$\{계정/.test(String(s.val || "")));
   /* 스위트에 넣기 — 끝에 넣는다 (순서는 스위트 화면에서). 저장된 케이스만 (웹 편집 화면과 같은 방식) */
   const [addSu, setAddSu] = useState("");
   const addToSuite = () => {
@@ -470,19 +470,30 @@ export function MqaCaseEditor({ tc, isNew, onDirty, onOpen }) {
     if (!window.confirm("Full-Code로 변환하면 스텝 편집은 읽기 전용이 되고, 되돌릴 수 없습니다.\n(변경 이력에서 이전 리비전으로 복원하는 방법만 남습니다)\n\n변환할까요?")) return;
     set({ level: "Full-Code", code: L.toRobot({ ...tc, ...d }) });
   };
+  /* 작업 설정 — 먼저 실행 · 계정. 저장하지 않는다 (만들고 확인할 때만 쓴다)
+     먼저 실행: 로그인처럼 이 케이스의 시작 화면을 만드는 케이스들. 기본값은 이 케이스가 든 첫 스위트에서 앞 순서 케이스
+     계정: 작업 환경의 테스트 계정 중 하나 — ${계정 ID} · ${계정 비밀번호} 에 들어간다. 기본값은 첫 계정 */
+  const preDefault = () => { const su = usedIn.find((x) => (x.items || []).indexOf(tc.id) > 0); return su ? su.items.slice(0, su.items.indexOf(tc.id)) : []; };
+  const [preIds, setPreIds] = useState(preDefault);
+  useEffect(() => { setPreIds(preDefault()); }, [tc.id]);
+  const preCases = preIds.map((id) => mqaCases.find((c) => c.id === id)).filter(Boolean);
+  const preCand = mqaCases.filter((c) => c.systemId === tc.systemId && c.id !== tc.id && !preIds.includes(c.id));
+  const setPre = (ids) => { if (sessionRef.current) endSession(true); setPreIds(ids); };
+  const accts = dbg ? dbg.accts : [];
+  const [acctRaw, setAcctRaw] = useState("");
+  const setAcct = (v) => { if (sessionRef.current) endSession(true); setAcctRaw(v); };
+  const acct = accts.find((a) => a.acct === acctRaw) || accts[0] || null;
+  /* 계정을 쓰는데(이 케이스나 먼저 실행 케이스) 이 환경에 계정이 없으면 로그인이 실패한다 */
+  const acctBlock = !acct && (preCases.some(SL.usesAcct) || SL.usesAcct(d)) ? dbgEnv + " 환경에 테스트 계정이 없습니다 — 대상·환경에서 계정을 추가하세요" : "";
   /* 디버그 실행 — 편집 중인 내용으로 이 환경에서 한 번. 실행 이력·품질 게이트에 집계되지 않는다 */
-  const runBlock = !dbg ? "대상·환경에 환경이 없습니다" : !build ? dbgEnv + " 환경에 앱 설치 파일이 없습니다" : unresolved ? "미확정 " + unresolved + "개를 먼저 채우세요" : synErr ? "스크립트 문법 오류 " + synErr + "개를 먼저 고치세요" : !isFull && !d.steps.length ? "실행할 스텝이 없습니다" : deviceBlock(devForCheck, buildObj);
+  const runBlock = !dbg ? "대상·환경에 환경이 없습니다" : !build ? dbgEnv + " 환경에 앱 설치 파일이 없습니다" : unresolved ? "미확정 " + unresolved + "개를 먼저 채우세요" : synErr ? "스크립트 문법 오류 " + synErr + "개를 먼저 고치세요" : !isFull && !d.steps.length ? "실행할 스텝이 없습니다" : deviceBlock(devForCheck, buildObj) || acctBlock;
   /* 기준 버전 — 케이스를 만든(요소를 집은) 앱 버전과 지금 작업 환경의 앱 버전이 다르면 로케이터가 바뀌었을 수 있다.
      그 버전에서 디버그 실행이 통과했으면 확인된 것으로 본다 */
   const verified = BV.isVerified({ ...tc, baseBuild: d.baseBuild }, build);   // 만든 버전 · 디버그 통과 · 정식 실행 통과 (builds.js)
   /* 🔑 스위트 문맥 — 스위트 안에서 앞 케이스가 만든 상태(로그인 등)에서 시작하는 케이스는 혼자 돌리면 실패한다.
      앞 단계를 먼저 돌리고 이어서 이 케이스를 돈다. 기본은 앞 단계가 있는 첫 스위트. 앞 단계가 실패하면 이 케이스는 돌지 않고, 결과도 남기지 않는다 */
-  const preOpts = usedIn.filter((su) => (su.items || []).indexOf(tc.id) > 0);
-  const [preSuId, setPreSuId] = useState(() => (preOpts[0] ? preOpts[0].id : 0));
-  const preCasesOf = (suId) => { const su = preOpts.find((x) => x.id === suId); return su ? su.items.slice(0, su.items.indexOf(tc.id)).map((id) => mqaCases.find((c) => c.id === id)).filter(Boolean) : []; };
-  const runOne = (suId = preSuId) => {
+  const runOne = () => {
     if (runBlock) { flash(runBlock); return; }
-    setPreSuId(suId);
     if (sessionRef.current) endSession(true);
     lockMqaDevice(dev.id, "디버그 실행 " + tc.id); held.current = dev.id;
     const rows = isFull
@@ -493,7 +504,7 @@ export function MqaCaseEditor({ tc, isNew, onDirty, onOpen }) {
       : d.steps.map((x, i) => { const a = L.ACT[x.act] || { needs: [] };
           return { i, id: x.id, act: x.act, name: a.api ? [x.loc, x.val].filter(Boolean).join(" = ") : a.needs.includes("loc") ? L.elName(x) : "", val: x.val || "", loc: x.loc || "", res: L.simulateStep(x, build, dbg) }; });
     /* 앞 단계 — 저장된 내용으로 돈다 (편집 중인 것은 이 케이스뿐) */
-    const pre = preCasesOf(suId).flatMap((c) => [{ head: true, pre: true, preId: c.id, act: c.id, name: c.name, res: { st: "ok", msg: "" } },
+    const pre = preCases.flatMap((c) => [{ head: true, pre: true, preId: c.id, act: c.id, name: c.name, res: { st: "ok", msg: "" } },
       ...(c.level === "Full-Code" ? [{ pre: true, preId: c.id, act: "스크립트", name: "Full-Code", res: { st: "na", msg: "" } }]
         : (c.steps || []).map((x) => { const a = L.ACT[x.act] || { needs: [] }; return { pre: true, preId: c.id, act: x.act, name: a.api ? [x.loc, x.val].filter(Boolean).join(" = ") : a.needs.includes("loc") ? L.elName(x) : "", val: x.val || "", loc: x.loc || "", res: L.simulateStep(x, build, dbg) }; }))]);
     if (pre.length) pre.push({ head: true, act: tc.id, name: d.name || tc.name, res: { st: "ok", msg: "" } });
@@ -546,10 +557,12 @@ export function MqaCaseEditor({ tc, isNew, onDirty, onOpen }) {
     const launch = cur.fresh || restart;
     const from = restart ? 0 : cur.at + 1;
     const need = idx - from;
+    const preN = launch ? preCases.length : 0;   // 앱을 새로 띄우면 '먼저 실행' 케이스부터 다시 돈다
     bumpIdle();
     if (need <= 0 && !launch) { setPickCtx({ idx, from, need: 0, launch: false }); setPick(stepId); return; }
-    setPrep({ idx, from, need, done: 0, launch });
+    setPrep({ idx, from, need, done: 0, launch, pre: launch ? preCases.map((c) => c.id) : [] });
     let t = launch ? 600 : 0;
+    for (let k = 0; k < preN; k++) t += 500;
     for (let k = 0; k < need; k++) { t += 300; later(() => setPrep((p) => p && { ...p, done: p.done + 1 }), t); }
     later(() => { const ns = { devId: dev.id, at: idx - 1, fresh: false }; sessionRef.current = ns; setSession(ns); setPrep(null); setPickCtx({ idx, from, need, launch }); setPick(stepId); }, t + 250);
   };
@@ -609,6 +622,11 @@ export function MqaCaseEditor({ tc, isNew, onDirty, onOpen }) {
       <div className="grid grid-cols-12 gap-4">
         {/* ── 좌: 속성 ── */}
         <div className="col-span-3 space-y-3">
+          {/* 왼쪽 열 = 케이스에 저장되는 속성 */}
+          <Card className="p-3">
+            <div className="mb-2 text-xs font-semibold text-slate-500">대상 앱</div>
+            <ReadonlyField value={(sys ? sys.name : "—") + " · Android"} title="대상 앱은 케이스를 만들 때 정해지며 바꿀 수 없습니다 — 로케이터가 앱마다 다르기 때문입니다" />
+          </Card>
           <Card className="p-3">
             <div className="mb-2 text-xs font-semibold text-slate-500">태그</div>
             <TagPicker value={d.tags} onChange={(v) => set({ tags: v })} />
@@ -618,7 +636,7 @@ export function MqaCaseEditor({ tc, isNew, onDirty, onOpen }) {
             <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={!!d.prodCaution} onChange={(e) => set({ prodCaution: e.target.checked })} className="accent-amber-500" /><span className="text-sm text-slate-800">운영주의</span></label>
             <div className="mt-1.5 text-xs text-slate-500">주문·결제 등 데이터 변경 — 운영 환경 테스트 시 주의</div>
           </Card>
-          {/* 포함된 스위트 — 옛 '전제조건' 자리. 시작 상태(로그인)와 계정 역할은 스위트가 정한다 */}
+          {/* 포함된 스위트 — 실행 계획은 스위트 단위로 돈다 */}
           <Card className="p-3">
             <div className="mb-2 text-xs font-semibold text-slate-500">포함된 스위트</div>
             {usedIn.length ? <div className="space-y-1">{usedIn.map((su) => (
@@ -630,28 +648,33 @@ export function MqaCaseEditor({ tc, isNew, onDirty, onOpen }) {
                 <Btn disabled={!addSu} onClick={addToSuite}>넣기</Btn>
               </div>
             ); })()}
-            {usesAcct && <div className="mt-2 text-xs text-slate-500">스텝이 계정 변수(<span className="font-mono text-sky-600">{"${계정 ID}"}</span>)를 씁니다 — 어느 역할의 계정인지는 스위트가 정합니다. 디버그 실행은 작업 환경의 첫 계정을 씁니다.</div>}
           </Card>
-          {d.pre && <Card className="p-3"><div className="mb-1 text-xs font-semibold text-slate-500">사전조건 (가져온 원문)</div><div className="text-xs text-slate-600">{d.pre}</div><div className="mt-1 text-xs text-slate-500">로그인 상태에서 시작해야 한다면, 이 케이스를 넣는 스위트에서 앞 순서에 로그인 케이스를 두세요.</div></Card>}
+          {d.pre && <Card className="p-3"><div className="mb-1 text-xs font-semibold text-slate-500">사전조건 (가져온 원문)</div><div className="text-xs text-slate-600">{d.pre}</div><div className="mt-1 text-xs text-slate-500">로그인 상태에서 시작해야 한다면, 스위트에서 이 케이스 앞에 로그인 케이스를 두세요. 만들 때는 작업 설정의 '먼저 실행'에 넣습니다.</div></Card>}
         </div>
 
         {/* ── 우: 정체 · 모드·디버그 · 절차 · 스텝 ── */}
         <div className="col-span-9 space-y-3">
-          {/* 정체 + 스크립트를 만들려면 정해야 하는 것 — 한곳에 모은다 (시선이 화면을 돌아다니지 않게)
-              윗줄: 케이스 속성(저장) — 대상 앱(만들 때 정해지고 바뀌지 않음) · 스위트
-              아랫줄: 작업 조건(저장 안 함) — AI 생성 · 요소 집기 · 디버그 실행이 쓰는 환경과 단말 */}
+          {/* 정체 + 작업 설정 — 한곳에 모은다 (시선이 화면을 돌아다니지 않게)
+              작업 설정(저장 안 함): AI로 스텝 만들기 · 요소 집기 · 디버그 실행이 쓰는 환경 · 단말 · 계정 · 먼저 실행
+              케이스에 저장되는 속성은 왼쪽 열에만 둔다 — 위치로 구분해 설명 문구 없이 알 수 있게 */}
           <Card className="p-3">
           <div className="flex items-center gap-2">
             <span className="shrink-0 font-mono text-sm text-sky-600">{tc.id}</span>
             <input value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="TC 이름" className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-sm text-slate-800 outline-none hover:border-slate-300 focus:border-sky-500 focus:bg-slate-100" />
             <div className="flex shrink-0 items-center gap-2"><span className="font-mono text-xs text-slate-500">{isNew ? "새 케이스" : "rev " + curRev}</span><Badge kind={LV_K[d.level]}>{d.level} 관리</Badge><Badge kind={ST_K[tc.status] || "draft"}>{tc.status}</Badge></div>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 border-t border-slate-200 pt-3">
-            <FieldRow label="대상 앱"><ReadonlyField value={(sys ? sys.name : "—") + " · Android"} title="대상 앱은 케이스를 만들 때 정해지며 바꿀 수 없습니다 — 로케이터가 앱마다 다르기 때문입니다" /></FieldRow>
-            <FieldRow label="작업 환경 · 버전"><div className="flex gap-2"><div className="min-w-0 flex-1"><EnvSelect envs={envs} value={dbgEnv} onChange={setDbgEnv} /></div><div className="w-40 shrink-0"><Select value={wb ? wb.id : ""} onChange={(e) => setWbId(e.target.value)} disabled={!dbg0 || !dbg0.builds.length}>{dbg0 && dbg0.builds.length ? dbg0.builds.map((b, i) => <option key={b.id} value={b.id}>v{b.ver}{i === 0 ? " · 최신" : ""}{BV.verifiedVers({ ...tc, baseBuild: d.baseBuild }).includes(b.ver) ? " ✓" : ""}</option>) : <option value="">앱 파일 없음</option>}</Select></div></div></FieldRow>
-            <FieldRow label="작업 단말"><DeviceSelect devs={devs} value={devId} onChange={setDevId} build={buildObj} /></FieldRow>
+          <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <div className="mb-2 flex items-center gap-1.5 text-xs"><Wrench size={12} className="text-slate-500" /><span className="font-semibold text-slate-700">작업 설정</span><span className="text-slate-500">· 만들고 확인할 때만 씁니다 · 케이스에 저장되지 않음</span>{d.baseBuild && <span className="ml-auto text-slate-500">만든 버전 v{d.baseBuild} · ✓ = 확인된 버전</span>}</div>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-2">
+              <FieldRow label="환경 · 버전"><div className="flex gap-2"><div className="min-w-0 flex-1"><EnvSelect envs={envs} value={dbgEnv} onChange={setDbgEnv} /></div><div className="w-36 shrink-0"><Select value={wb ? wb.id : ""} onChange={(e) => setWbId(e.target.value)} disabled={!dbg0 || !dbg0.builds.length}>{dbg0 && dbg0.builds.length ? dbg0.builds.map((b, i) => <option key={b.id} value={b.id}>v{b.ver}{i === 0 ? " · 최신" : ""}{BV.verifiedVers({ ...tc, baseBuild: d.baseBuild }).includes(b.ver) ? " ✓" : ""}</option>) : <option value="">앱 파일 없음</option>}</Select></div></div></FieldRow>
+              <FieldRow label="단말"><DeviceSelect devs={devs} value={devId} onChange={setDevId} build={buildObj} /></FieldRow>
+              <FieldRow label="계정"><Select value={acct ? acct.acct : ""} onChange={(e) => setAcct(e.target.value)} disabled={!accts.length}>{accts.length ? accts.map((a) => <option key={a.acct} value={a.acct}>{acctText(a)}</option>) : <option value="">{dbgEnv} 환경에 계정 없음</option>}</Select></FieldRow>
+              <FieldRow label="먼저 실행"><div className="flex flex-wrap items-center gap-1.5">
+                {preCases.map((c, k) => <span key={c.id} className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-xs text-slate-700" title={c.name}>{k > 0 && <span className="text-slate-400">→</span>}<span className="font-mono text-sky-600">{c.id}</span><span className="max-w-[7rem] truncate">{c.name}</span><button onClick={() => setPre(preIds.filter((x) => x !== c.id))} className="text-slate-400 hover:text-red-600" title="빼기"><X size={11} /></button></span>)}
+                {preCand.length > 0 && <div className="w-40"><Select value="" onChange={(e) => e.target.value && setPre([...preIds, e.target.value])}><option value="">{preCases.length ? "+ 케이스" : "없음 · + 케이스"}</option>{preCand.map((c) => <option key={c.id} value={c.id}>{c.id} {c.name}</option>)}</Select></div>}
+              </div></FieldRow>
+            </div>
           </div>
-          <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500"><Info size={12} className="shrink-0" />작업 환경 · 버전 · 단말은 케이스에 저장하지 않습니다 — AI로 스텝 만들기 · 요소 집기 · 디버그 실행에 씁니다{d.baseBuild ? " · 만든 버전 v" + d.baseBuild + " · ✓ = 확인된 버전" : ""}</div>
           {!verified && <div className="mt-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"><AlertTriangle size={14} className="mt-0.5 shrink-0" /><span>작업 버전 <b className="font-medium">v{build}</b>에서는 아직 확인되지 않았습니다 (만든 버전 v{d.baseBuild}). 화면이 달라 요소를 못 찾을 수 있으니 디버그 실행으로 확인하세요. 통과하면 이 버전이 확인된 버전에 더해집니다.</span></div>}
           {session && <div className="mt-2 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800"><RefreshCw size={13} className="shrink-0" /><span className="flex-1">편집 세션 — <b className="font-medium">{dev ? devLabel(dev) : ""}</b> 점유 중 · {session.at >= 0 ? "스텝 " + (session.at + 1) + "까지 실행된 화면" : "앱을 다시 실행해야 하는 상태"} · 10분 동안 쓰지 않으면 자동 반납</span><button onClick={() => endSession(false)} className="shrink-0 font-medium text-sky-900">세션 종료</button></div>}
           </Card>
@@ -794,12 +817,9 @@ export function MqaCaseEditor({ tc, isNew, onDirty, onOpen }) {
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5"><h3 className="font-semibold text-slate-900">{qa === "run" ? "디버그 실행" : "변경 이력"} <span className="font-mono text-xs text-sky-600">{tc.id}</span>{qa === "ver" && <span className="ml-2 text-xs font-normal text-slate-500">현재 rev {curRev}</span>}</h3><button onClick={() => setQa(null)} className="text-slate-500 hover:text-slate-800"><X size={18} /></button></div>
             <div className="space-y-3 p-5">
               {qa === "run" && runRes && (<>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600"><Badge kind="info">{dbg ? envText(dbg) : dbgEnv}</Badge><span>{dev ? devLabel(dev) : "—"}</span><span className="text-slate-500">· 집계되지 않음</span></div>
-                {/* 시작 상태 — 포함된 스위트의 앞 케이스를 자동으로 먼저 돈다. 고를 것이 둘 이상일 때만 바꿀 수 있다 */}
-                {preOpts.length > 1 && <div className="flex items-center gap-2 text-xs text-slate-600"><span className="shrink-0">시작 상태</span>
-                  <div className="min-w-0 flex-1"><Select value={String(preSuId)} onChange={(e) => setPreSuId(+e.target.value)}>{preOpts.map((su) => <option key={su.id} value={String(su.id)}>{su.name} — 앞 {su.items.indexOf(tc.id)}건 먼저 ({su.items.slice(0, su.items.indexOf(tc.id)).join(", ")})</option>)}</Select></div>
-                  <Btn icon={Play} disabled={!runRes.done} onClick={() => runOne(preSuId)}>다시 실행</Btn></div>}
-                {preOpts.length === 1 && <div className="text-xs text-slate-500">시작 상태: {preOpts[0].name} 앞 {preOpts[0].items.indexOf(tc.id)}건 먼저</div>}
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600"><Badge kind="info">{dbg ? envText(dbg) : dbgEnv}</Badge><span>{dev ? devLabel(dev) : "—"}</span>{acct && <span>· 계정 {acctText(acct)}</span>}<span className="text-slate-500">· 집계되지 않음</span></div>
+                {/* 먼저 실행 — 작업 설정에서 고른 케이스를 먼저 돌고 이어서 이 케이스를 돈다 */}
+                <div className="flex items-center gap-2 text-xs text-slate-500"><span className="min-w-0 flex-1">먼저 실행: {preCases.length ? preCases.map((c) => c.id + " " + c.name).join(" → ") : "없음 — 앱 첫 화면에서 시작"}</span><Btn icon={Play} disabled={!runRes.done} onClick={() => runOne()}>다시 실행</Btn></div>
                 {!verified && <div className="rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-800">v{build}에서는 처음 확인합니다 (만든 버전 v{d.baseBuild}) — 화면이 달라 요소를 못 찾을 수 있습니다</div>}
                 <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200">
                   {runRes.steps.map((x, i) => x.head ? (
@@ -878,13 +898,13 @@ export function MqaCaseEditor({ tc, isNew, onDirty, onOpen }) {
         <Modal title="화면 준비" onClose={() => {}}>
           <div className="space-y-2 text-sm">
             <div className="text-slate-700">스텝 {prep.idx + 1}의 요소를 고르려면 그 직전 화면이 필요합니다.</div>
-            <div className="flex items-center gap-2 text-xs text-slate-600"><RefreshCw size={13} className="animate-spin text-sky-600" />{prep.launch ? "앱 실행" + (prep.need ? " → " : "") : ""}{prep.need ? "스텝 " + (prep.from + 1) + (prep.need > 1 ? "~" + prep.idx : "") + " 실행 (" + prep.done + "/" + prep.need + ")" : ""}</div>
+            <div className="flex items-center gap-2 text-xs text-slate-600"><RefreshCw size={13} className="animate-spin text-sky-600" />{prep.launch ? "앱 실행" + (prep.pre.length || prep.need ? " → " : "") : ""}{prep.pre.length ? "먼저 실행 " + prep.pre.join(", ") + (prep.need ? " → " : "") : ""}{prep.need ? "스텝 " + (prep.from + 1) + (prep.need > 1 ? "~" + prep.idx : "") + " 실행 (" + prep.done + "/" + prep.need + ")" : ""}</div>
             <div className="text-xs text-slate-500">{dev ? devLabel(dev) : ""} · 편집 세션 동안 화면을 이어 쓰므로 다음 요소 집기는 더 빠릅니다.</div>
           </div>
         </Modal>
       )}
       {pick && <PickModal step={d.steps.find((s) => s.id === pick)} ctx={pickCtx} build={build} device={dev} onPick={onPick} onClose={() => { setPick(null); setFocusStep(null); }} />}
-      {gen && <GenModal tc={tc} d={{ ...d, proc: L.compactProc(d.proc, []).proc }} sys={sys} env={dbg} dev={dev} pre={preOpts.find((x) => x.id === preSuId) ? { suite: preOpts.find((x) => x.id === preSuId), cases: preCasesOf(preSuId) } : null} onApply={applyGen} onClose={() => setGen(false)} />}
+      {gen && <GenModal tc={tc} d={{ ...d, proc: L.compactProc(d.proc, []).proc }} sys={sys} env={dbg} dev={dev} pre={preCases} acct={acct} onApply={applyGen} onClose={() => setGen(false)} />}
       <Toast msg={msg} />
     </div>
   );
@@ -905,7 +925,7 @@ const AI_SEND = [
   { k: "보내지 않음", c: "text-emerald-700", v: "화면 캡처 이미지 · 계정과 변수의 값 (이름만) · 앱 설치 파일" },
 ];
 const unitText = (u) => u.act + (u.loc ? " · " + u.loc : "") + (u.val ? " · \"" + u.val + "\"" : "");
-function GenModal({ tc, d, env, dev, pre, onApply, onClose }) {
+function GenModal({ tc, d, env, dev, pre, acct, onApply, onClose }) {
   const { lockMqaDevice, releaseMqaDevice } = useApp();
   const [phase, setPhase] = useState("setup");   // setup | run | done | stopped
   const envName = env ? env.env : "";
@@ -932,9 +952,9 @@ function GenModal({ tc, d, env, dev, pre, onApply, onClose }) {
     if (d.steps.length && !window.confirm("지금 스텝을 새로 만든 스텝으로 바꿉니다. 계속할까요?")) return;
     lockMqaDevice(dev.id, "AI 생성 " + tc.id); held.current = dev.id;
     setUnits(L.draftSteps(d.proc).map((s) => ({ ...s, gs: "대기" })));
-    /* 시작 상태 — 앱을 실행하고, 이 케이스가 든 스위트의 앞 케이스를 먼저 돈다 (디버그 실행과 같은 규칙) */
+    /* 시작 상태 — 앱을 실행하고, 작업 설정의 '먼저 실행' 케이스를 먼저 돈다 (디버그 실행과 같은 규칙) */
     const pr = [{ label: "앱 v" + buildObj.ver + " 설치 · 데이터 초기화 · 실행", gs: "진행" },
-      ...(pre ? pre.cases.map((c) => ({ label: c.id + " " + c.name + " 실행 (앞 단계 · " + pre.suite.name + ")", gs: "대기" })) : [])];
+      ...(pre || []).map((c) => ({ label: c.id + " " + c.name + " 실행 (먼저 실행)", gs: "대기" }))];
     setPrep(pr); setPhase("run");
     let t = 700;
     pr.forEach((_, i) => { later(() => setPrep((x) => x.map((p, j) => (j === i ? { ...p, gs: "완료" } : j === i + 1 ? { ...p, gs: "진행" } : p))), t); t += 700; });
@@ -991,8 +1011,9 @@ function GenModal({ tc, d, env, dev, pre, onApply, onClose }) {
               <div className="space-y-1.5 rounded-lg border border-slate-200 p-3 text-sm">
                 <FieldRow label="작업 환경"><span className="text-slate-800">{env ? envText(env) : "—"}</span></FieldRow>
                 <FieldRow label="작업 단말"><span className="text-slate-800">{dev ? devLabel(dev) : "—"}</span></FieldRow>
-                <FieldRow label="시작 상태"><span className="text-slate-800">{pre ? pre.suite.name + " 앞 " + pre.cases.length + "건 먼저" : "앱 첫 화면"}</span></FieldRow>
-                <div className="pt-1 text-xs text-slate-500">에디터 상단에서 고른 작업 조건을 그대로 씁니다.</div>
+                <FieldRow label="계정"><span className="text-slate-800">{acct ? acctText(acct) : "—"}</span></FieldRow>
+                <FieldRow label="먼저 실행"><span className="text-slate-800">{pre && pre.length ? pre.map((c) => c.id).join(" → ") : "없음 — 앱 첫 화면"}</span></FieldRow>
+                <div className="pt-1 text-xs text-slate-500">에디터의 작업 설정을 그대로 씁니다.</div>
               </div>
               <div className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">단말에서 앱을 <b className="font-medium">실제로 조작</b>하며 절차 한 줄씩 스텝을 만듭니다. 장바구니 같은 스테이징 데이터가 생길 수 있습니다.</div>
               <div className="rounded-lg border border-slate-200 p-3 text-xs">

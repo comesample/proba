@@ -16,7 +16,7 @@ import { toSuiteRobot, toProbaResource } from "./caseLogic.js";
 const tagList = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
 const ST_K = { "승인": "pass", "검토중": "warn", "초안": "draft" };
 export const suiteName = (suites, id) => ((suites || []).find((s) => s.id === id) || {}).name || "";
-const META = ["name", "desc", "acctRole", "items"];
+const META = ["name", "desc", "items"];
 const pickMeta = (s) => Object.fromEntries(META.map((k) => [k, k === "items" ? [...(s.items || [])] : (s[k] || "")]));
 
 export function MqaSuiteScreen() {
@@ -36,8 +36,6 @@ export function MqaSuiteScreen() {
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
   const view = selSuite && draft ? { ...selSuite, ...draft } : null;   // 판단은 편집 중인 모습으로 한다
 
-  /* 계정 역할 후보 — 그 앱 환경들의 테스트 계정 역할 */
-  const roleOpts = view ? [...new Set(((mqaSystems.find((s) => s.id === view.systemId) || {}).envs || []).flatMap((e) => (e.accts || []).map((a) => a.role)).filter(Boolean))] : [];
   const block = view ? SL.suiteBlock(view, mqaCases) : "";
 
   /* 순서 · 추가 · 제거 */
@@ -67,7 +65,7 @@ export function MqaSuiteScreen() {
     if (!name) { flash("이름을 입력하세요"); return; }
     if (suites.some((s) => s.name === name)) { flash("같은 이름의 스위트가 이미 있습니다"); return; }
     const id = Date.now();
-    const su = { id, name, desc: form.desc, systemId: +form.systemId || (mqaSystems[0] || {}).id, acctRole: "", items: [] };
+    const su = { id, name, desc: form.desc, systemId: +form.systemId || (mqaSystems[0] || {}).id, items: [] };
     addMqaSuite(su); setSel(id); setDraft(pickMeta(su)); setOpen(false); flash("스위트가 추가되었습니다 — 케이스를 넣으세요");
   };
   /* 삭제 — 실행 계획이 쓰고 있으면 막는다. 케이스는 지워지지 않는다 */
@@ -77,10 +75,12 @@ export function MqaSuiteScreen() {
     if (!window.confirm(s.name + " 스위트를 삭제할까요? 케이스는 지워지지 않습니다.")) return;
     removeMqaSuite(s.id); if (sel === s.id) { setSel(null); setDraft(null); } flash("삭제됨");
   };
-  /* 내보내기 — suite.robot + proba.resource. 계정·앱 ID 는 고른 환경에서 채운다 (비밀번호·토큰은 비워 둔다) */
-  const [exp, setExp] = useState(null);   // { envIdx }
+  /* 내보내기 — suite.robot + proba.resource. 앱 ID 는 고른 환경, 계정은 그 환경의 고른 계정에서 채운다 (비밀번호·토큰은 비워 둔다)
+     스위트는 계정을 모른다 — 실행 계획에서는 계획이 고른 계정 역할로 채운다 */
+  const [exp, setExp] = useState(null);   // { envIdx, acctIdx }
   const sysEnvs = view ? ((mqaSystems.find((s) => s.id === view.systemId) || {}).envs || []) : [];
-  const out = exp && selSuite ? { suite: toSuiteRobot(selSuite, mqaCases), res: toProbaResource(selSuite, sysEnvs[exp.envIdx], mqaCases) } : null;
+  const expAccts = exp ? ((sysEnvs[exp.envIdx] || {}).accts || []) : [];
+  const out = exp && selSuite ? { suite: toSuiteRobot(selSuite, mqaCases), res: toProbaResource(selSuite, sysEnvs[exp.envIdx], mqaCases, expAccts[exp.acctIdx]) } : null;
   const fileBase = selSuite ? String(selSuite.name).replace(/[\\/:*?"<>|\s]+/g, "_") : "suite";
   const save1 = (name, text) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" })); a.download = name; a.click(); };
   const edit = (id) => { if (dirty && !window.confirm("저장하지 않은 스위트 변경이 있습니다. 케이스 편집으로 이동할까요?")) return; setMqaEditTc(id); goTo("mqa-cases"); };
@@ -118,15 +118,12 @@ export function MqaSuiteScreen() {
                 <div className="min-w-0 flex-1"><Input value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="스위트 이름" /></div>
                 {dirty && <span className="shrink-0 text-xs text-amber-700">미저장 변경</span>}
                 {dirty && <Btn onClick={() => setDraft(pickMeta(selSuite))}>되돌리기</Btn>}
-                <Btn icon={Download} onClick={() => setExp({ envIdx: 0 })} disabled={dirty || !draft.items.length} title={dirty ? "저장한 뒤 내보낼 수 있습니다" : ""}>내보내기</Btn>
+                <Btn icon={Download} onClick={() => setExp({ envIdx: 0, acctIdx: 0 })} disabled={dirty || !draft.items.length} title={dirty ? "저장한 뒤 내보낼 수 있습니다" : ""}>내보내기</Btn>
                 <Btn kind="primary" icon={Save} onClick={save} disabled={!dirty}>저장</Btn>
               </div>
               <Input value={draft.desc} onChange={(e) => set({ desc: e.target.value })} placeholder="설명 (선택) — 이 흐름이 검증하는 업무" />
               <div className="grid grid-cols-2 gap-3">
                 <Field label="대상 앱"><div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600" title="스위트는 앱 하나에 속합니다 — 로케이터가 앱마다 다릅니다">{sysName(view.systemId)}</div></Field>
-                <Field label="계정 역할" hint="스텝의 ${계정 ID}·${계정 비밀번호}에 이 역할의 계정이 들어갑니다">
-                  <Select value={draft.acctRole} onChange={(e) => set({ acctRole: e.target.value })}><option value="">기본 (풀의 첫 계정)</option>{roleOpts.map((r) => <option key={r}>{r}</option>)}</Select>
-                </Field>
               </div>
               <div className="text-xs text-slate-500">실행 계획 {plansOf(selSuite.id).length ? plansOf(selSuite.id).map((p) => p.name).join(", ") : "없음"}</div>
             </Card>
@@ -197,7 +194,10 @@ export function MqaSuiteScreen() {
         <Modal title={"내보내기 · " + selSuite.name} onClose={() => setExp(null)}>
           <div className="space-y-3">
             <div className="text-xs text-slate-500">두 파일을 같은 폴더에 두면 Appium 이 있는 곳 어디서나 실행됩니다 — <span className="font-mono">robot -v "계정 비밀번호:…" {fileBase}.robot</span></div>
-            {sysEnvs.length > 1 && <Field label="환경" hint="계정 · 앱 ID 를 이 환경에서 채웁니다"><Select value={String(exp.envIdx)} onChange={(e) => setExp({ envIdx: +e.target.value })}>{sysEnvs.map((e, i) => <option key={i} value={String(i)}>{e.env}</option>)}</Select></Field>}
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="환경" hint="앱 ID 를 이 환경에서 채웁니다"><Select value={String(exp.envIdx)} onChange={(e) => setExp({ envIdx: +e.target.value, acctIdx: 0 })}>{sysEnvs.map((e, i) => <option key={i} value={String(i)}>{e.env}</option>)}</Select></Field>
+              <Field label="계정" hint="${계정 ID} 에 들어갈 계정"><Select value={String(exp.acctIdx)} onChange={(e) => setExp({ ...exp, acctIdx: +e.target.value })}>{expAccts.length ? expAccts.map((a, i) => <option key={i} value={String(i)}>{(a.role ? a.role + " · " : "") + a.acct}</option>) : <option value="0">이 환경에 계정이 없습니다</option>}</Select></Field>
+            </div>
             {(block || out.suite.warns.length > 0) && <div className="space-y-0.5 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{block && <div className="flex gap-1.5"><AlertTriangle size={13} className="mt-0.5 shrink-0" />실행 불가 — {block}</div>}{out.suite.warns.map((w) => <div key={w} className="flex gap-1.5"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{w}</div>)}</div>}
             {[[fileBase + ".robot", out.suite.text], ["proba.resource", out.res]].map(([n, t]) => (
               <div key={n} className="overflow-hidden rounded-lg border border-slate-200">

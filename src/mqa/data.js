@@ -37,7 +37,7 @@ export const MQA_HIDDEN = [
    앱 실행 확인 결과는 버전마다 남긴다 (build.check) */
 const MB = 1048576;
 export const INIT_MQA_SYSTEMS = [
-  { id: 1, name: "샘플 쇼핑 앱", platforms: ["Android"], envs: [
+  { id: 1, name: "샘플 쇼핑 앱", platforms: ["Android"], roles: ["일반 사용자", "관리자"], envs: [
     /* 🔑 apiBase·apiTokenRef — UI 와 섞인 케이스가 서버를 확인할 때 쓴다.
        check.url 은 WebView 화면 주소지 API 가 아니다. 케이스는 이 값을 모르고
        실행할 때 proba.resource 로 주입된다("케이스는 환경을 모른다"). */
@@ -50,43 +50,46 @@ export const INIT_MQA_SYSTEMS = [
         { id: "B-101", ver: "3.1.4", code: 30104, minSdk: 26, file: "shop-stg-3.1.4.apk", size: 77.9 * MB, at: "2026-10-20 10:05", by: "박지영", note: "", _sim: { web: true, url: "https://m-stg.example.com/main" } },
       ] },
       accts: [
-        { role: "일반", acct: "qa_user01", secretRef: "${stg_test_pw}" },
-        { role: "로그인 전용", acct: "qa_login01", secretRef: "${stg_test_pw}" },
+        /* 한 역할에 계정 2개 — 단말 2대가 서로 다른 계정으로 동시에 돈다 */
+        { role: "일반 사용자", acct: "qa_user01", secretRef: "${stg_test_pw}" },
+        { role: "일반 사용자", acct: "qa_user02", secretRef: "${stg_test_pw}" },
+        { role: "관리자", acct: "qa_admin01", secretRef: "${stg_admin_pw}" },
       ] },
     /* 운영 — 실제 사용자 데이터가 있는 환경. 운영주의 케이스가 든 계획을 여기로 만들면 경고가 뜬다 */
     { env: "운영", prod: true, deploy: { mode: "수동" },
-      apiBase: "https://api.example.com", apiTokenRef: "${prod_api_token}",
+      apiBase: "https://api.example.com", apiTokenRef: "${prd_api_token}",
       app: { platform: "Android", appId: "com.example.shop", builds: [
         { id: "B-103", ver: "3.1.4", code: 30104, minSdk: 26, file: "shop-prod-3.1.4.apk", size: 77.6 * MB, at: "2026-10-21 09:30", by: "박지영", note: "운영 배포본", _sim: { web: true, url: "https://m.example.com/main" } },
       ] },
       accts: [
-        { role: "일반", acct: "qa_prod_user01", secretRef: "${prod_test_pw}" },
+        /* 운영에는 관리자 계정을 두지 않았다 — 관리자 역할로 운영 계획을 만들면 '계정 없음' 으로 막힌다 */
+        { role: "일반 사용자", acct: "qa_prod_user01", secretRef: "${prd_test_pw}" },
       ] },
   ] },
-  { id: 2, name: "샘플 멤버십 앱", platforms: ["Android"], envs: [
+  { id: 2, name: "샘플 멤버십 앱", platforms: ["Android"], roles: ["일반 사용자"], envs: [
     { env: "스테이징", prod: false, deploy: { mode: "수동" },
       apiBase: "", apiTokenRef: "",   // 아직 안 받은 환경 — API 스텝을 쓰면 실행 전에 채워야 한다
       app: { platform: "Android", appId: "com.example.membership", builds: [
         { id: "B-201", ver: "1.8.0", code: 10800, minSdk: 28, file: "membership-stg-1.8.0.apk", size: 41.3 * MB, at: "2026-10-27 11:48", by: "이민준", note: "", _sim: { web: false, url: "https://membership-stg.example.com/home" } },
       ] },
       accts: [
-        { role: "일반", acct: "qa_member01", secretRef: "${stg_test_pw}" },
+        { role: "일반 사용자", acct: "qa_member01", secretRef: "${stg_test_pw}" },
       ] },
   ] },
 ];
 /* ── 스위트 — 위에서부터 순서대로 실행하는 흐름 (suiteLogic.js)
-   로그인이 필요하면 1번에 로그인 케이스. 서로 무관한 검증은 스위트를 작게 나눈다. 케이스는 여러 스위트에서 재사용 */
+   로그인이 필요하면 1번에 로그인 케이스(어느 계정으로인지는 실행 계획이 스위트마다 고른 계정 역할). 서로 무관한 검증은 스위트를 작게 나눈다. 케이스는 여러 스위트에서 재사용 */
 export const INIT_MQA_SUITES = [
-  { id: 1, name: "로그인", desc: "로그인 단독 확인", systemId: 1, acctRole: "일반", items: ["TC-001"] },
-  { id: 2, name: "상품 탐색", desc: "검색·상품 상세 — 로그인 없이", systemId: 1, acctRole: "", items: ["TC-002"] },
+  { id: 1, name: "로그인", desc: "로그인 단독 확인", systemId: 1, items: ["TC-001"] },
+  { id: 2, name: "상품 탐색", desc: "검색·상품 상세 — 로그인 없이", systemId: 1, items: ["TC-002"] },
   /* 서로 무관한 검증은 나눈다 — 비우기가 실패해도 담기·서버 반영은 따로 확인된다 */
-  { id: 3, name: "장바구니 비우기", desc: "로그인 → 장바구니 비우기", systemId: 1, acctRole: "일반", items: ["TC-001", "TC-006"] },
-  { id: 7, name: "담기 · 서버 반영", desc: "로그인 → 담기 → 서버 장바구니 확인", systemId: 1, acctRole: "일반", items: ["TC-001", "TC-008"] },
+  { id: 3, name: "장바구니 비우기", desc: "로그인 → 장바구니 비우기", systemId: 1, items: ["TC-001", "TC-006"] },
+  { id: 7, name: "담기 · 서버 반영", desc: "로그인 → 담기 → 서버 장바구니 확인", systemId: 1, items: ["TC-001", "TC-008"] },
   /* 승인 전 케이스가 있어 실행할 수 없는 스위트 — 계획에 넣으면 이유가 보인다 */
-  { id: 4, name: "주문 내역", desc: "로그인 → 주문 내역", systemId: 1, acctRole: "일반", items: ["TC-001", "TC-004"] },
-  { id: 5, name: "검색 후 담기", desc: "로그인 → 검색 → 담기", systemId: 1, acctRole: "일반", items: ["TC-001", "TC-007"] },
+  { id: 4, name: "주문 내역", desc: "로그인 → 주문 내역", systemId: 1, items: ["TC-001", "TC-004"] },
+  { id: 5, name: "검색 후 담기", desc: "로그인 → 검색 → 담기", systemId: 1, items: ["TC-001", "TC-007"] },
   /* Full-Code 도 본문만 — 앱 열기·닫기는 스위트가 하므로 Low-Code 뒤에 이어 붙일 수 있다 */
-  { id: 6, name: "연속 담기", desc: "로그인 → 가져온 스크립트로 3개 연속 담기", systemId: 1, acctRole: "일반", items: ["TC-001", "TC-005"] },
+  { id: 6, name: "연속 담기", desc: "로그인 → 가져온 스크립트로 3개 연속 담기", systemId: 1, items: ["TC-001", "TC-005"] },
 ];
 /* ── 테스트케이스 — 정본 3단: proc(자연어 절차) → steps(실행 스텝) → .robot(화면에서 생성)
    step: { id, n(연결된 절차 번호), act, loc, val, why(미확정 사유) } · 확정/미확정은 저장하지 않고 계산한다
@@ -199,9 +202,9 @@ INIT_MQA_RUNNERS.push(
    계획은 앱 · 환경 · 버전(buildId — 빈 값 = 최신, 지정하면 그 버전으로 고정) + 스위트 + 실행 단말 1대 + 예약
    이력: v3.1.4 에서 통과 → v3.2.0 으로 올린 뒤 TC-006 이 한 번 대기 시간 초과로 실패(불안정) */
 export const INIT_MQA_PLANS = [
-  { id: 1, name: "야간 회귀 · 스테이징", systemId: 1, env: "스테이징", buildId: "", suiteIds: [2, 3, 7, 5], runnerId: "R-2", devIds: ["D-3"], retry: 1, onfail: "계속 진행", gate: 90, status: "활성", schedule: { mode: "schedule", freq: "daily", time: "02:00", dow: 1, dom: 1, cron: "0 2 * * *", tz: "Asia/Seoul", active: true, ev: {}, summary: "매일 02:00" }, createdBy: "박지영", createdAt: "2026-10-31 09:20", updatedBy: "박지영", updatedAt: "2026-10-31 09:20" },
+  { id: 1, name: "야간 회귀 · 스테이징", systemId: 1, env: "스테이징", suiteRoles: { 2: "", 3: "일반 사용자", 7: "일반 사용자", 5: "일반 사용자" }, buildId: "", suiteIds: [2, 3, 7, 5], runnerId: "R-2", devIds: ["D-3"], retry: 1, onfail: "계속 진행", gate: 90, status: "활성", schedule: { mode: "schedule", freq: "daily", time: "02:00", dow: 1, dom: 1, cron: "0 2 * * *", tz: "Asia/Seoul", active: true, ev: {}, summary: "매일 02:00" }, createdBy: "박지영", createdAt: "2026-10-31 09:20", updatedBy: "박지영", updatedAt: "2026-10-31 09:20" },
   /* 성능 측정 계획 — 같은 앱 · 스위트 · 기기를 쓴다. 등급별 단말 3대 · 앱 시작(콜드 · 웜) + 스위트 케이스별 · 합격 기준이 게이트 */
-  { id: 2, name: "릴리스 성능 · 스테이징", purpose: "성능", systemId: 1, env: "스테이징", buildId: "", suiteIds: [5], runnerId: "R-2", devIds: ["D-5", "D-3", "D-4"], retry: 0, onfail: "계속 진행", gate: 0, status: "활성",
+  { id: 2, name: "릴리스 성능 · 스테이징", purpose: "성능", systemId: 1, env: "스테이징", suiteRoles: { 5: "일반 사용자" }, buildId: "", suiteIds: [5], runnerId: "R-2", devIds: ["D-5", "D-3", "D-4"], retry: 0, onfail: "계속 진행", gate: 0, status: "활성",
     perf: { items: { start: ["콜드", "웜"], idle: 0, cases: true }, metrics: ["start", "jank", "slow", "mem", "cpu", "crash", "size"],
       criteria: { app: { size: 120 }, "start:콜드": { start: 900, mem: 320 }, "start:웜": { start: 400 }, "TC-007": { jank: 8, slow: 32, mem: 400 } },
       cond: { iters: 10, warmup: 1, clearData: true, compile: "설치 상태 그대로", maxTemp: 40, minBatt: 30, cvWarn: 10, cvBad: 20 } },
@@ -225,9 +228,9 @@ const TC8 = (fail) => ({ id: "TC-008", name: "장바구니 담기 · 서버 반�
     fail ? { ...st("응답 검증", "상태코드", "실패"), msg: "응답 상태코드 500 — 기대 200" } : st("응답 검증", "상태코드"),
     fail ? st("응답 검증", "$.items.length", "실행 안 함") : st("응답 검증", "$.items.length"),
   ] });
-/* 실행 행 = (스위트, 케이스). 계획의 스위트 순서대로 — 실행 불가 스위트는 건너뜀 + 이유로 남는다 */
-const IN = (su, c) => ({ ...c, key: su.id + ":" + c.id, suiteId: su.id, suiteName: su.name, acctRole: su.acctRole });
-const S2 = { id: 2, name: "상품 탐색", acctRole: "" }, S3 = { id: 3, name: "장바구니 비우기", acctRole: "일반" }, S7 = { id: 7, name: "담기 · 서버 반영", acctRole: "일반" }, S5 = { id: 5, name: "검색 후 담기", acctRole: "일반" };
+/* 실행 행 = (스위트, 케이스). 계획의 스위트 순서대로 — 실행 불가 스위트는 건너뜀 + 이유로 남는다. 계정 역할은 계획(야간 회귀)이 스위트마다 정한 것 */
+const IN = (su, c) => ({ ...c, key: su.id + ":" + c.id, suiteId: su.id, suiteName: su.name, acctRole: su.role });
+const S2 = { id: 2, name: "상품 탐색", role: "" }, S3 = { id: 3, name: "장바구니 비우기", role: "일반 사용자" }, S7 = { id: 7, name: "담기 · 서버 반영", role: "일반 사용자" }, S5 = { id: 5, name: "검색 후 담기", role: "일반 사용자" };
 const TC7 = () => ({ id: "TC-007", name: "검색 후 첫 상품 담기", st: "통과", steps: [st("탭", "검색창"), st("입력", "검색창", "통과", "립밤"), st("탭", "상품 카드 1"), st("탭", "장바구니 담기 버튼"), st("화면 확인", "\"장바구니에 담았습니다\"")] });
 const TC2SKIP = () => ({ id: "TC-002", name: "상품 검색 결과 확인", st: "건너뜀", skipWhy: "실행 불가 — 1번 TC-002 승인 전", steps: [] });
 const ROWS = (f6, f8) => [IN(S2, TC2SKIP()), IN(S3, TC1()), IN(S3, TC6(f6)), IN(S7, TC1()), IN(S7, TC8(f8)), IN(S5, TC1()), IN(S5, TC7())];   // 계획 1 의 스위트 순서 [2, 3, 7, 5]

@@ -1,6 +1,6 @@
 // FQA 테스트케이스 에디터 — 자연어 절차 · 스텝(Low-Code) · 코드(Full-Code) · 디버그 실행 · 검토(승인/반려)
 import { Fragment, useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowRight, CheckCircle2, Code2, Copy, GripVertical, History, Info, Lock, MoreHorizontal, MousePointerClick, Play, RefreshCw, Save, Send, Sparkles, X, XCircle } from "lucide-react";
+import { Wrench, AlertTriangle, ArrowRight, CheckCircle2, Code2, Copy, GripVertical, History, Info, Lock, MoreHorizontal, MousePointerClick, Play, RefreshCw, Save, Send, Sparkles, X, XCircle } from "lucide-react";
 import { Badge, Btn, Card, Input, Modal, Portal, SEL_CARD, Select, Toast, useToast } from "../common/ui.jsx";
 import * as PL from "../common/procLogic.js";
 import { useApp } from "../common/context.js";
@@ -12,6 +12,7 @@ import * as SL from "./suiteLogic.js";
 import * as AI from "./aiLogic.js";
 import { FqaGenModal, WebPickModal } from "./aiGen.jsx";
 import { ASSERTS, DIFF_CLS, DIFF_MARK, DS_MAX_ROWS, LOC_HINT, LOC_PH, LV, REQ_METHODS, VAL_PH, assertDef, fieldDiff, fullCodeWarns, hasBody, isStatusTarget, lcsDiff, parseAssert, reqJoin, reqParts, respCond, simCode, simRun, stepErrors, stepKey, stepText, stepsToCode } from "./stepLogic.js";
+const WRow = ({ label, children }) => <div className="flex items-center gap-2"><span className="w-16 shrink-0 text-xs text-slate-500">{label}</span><div className="min-w-0 flex-1">{children}</div></div>;
 export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
   const { commitFqaCase, addFqaCase, setFqaCaseStatus, updateFqaSuite, fqaSuites, fqaCases, fqaRuns, fqaSystems, datasets, debugEnv, setDebugEnv, setNavGuard, goList } = useApp();
   const [msg, flash] = useToast();
@@ -51,13 +52,17 @@ export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
   const [dataset, setDataset] = useState(tc ? (tc.dataset && tc.dataset !== "-" ? tc.dataset : "") : "");
   // 운영주의 — 운영 환경에서 실데이터를 변경/삭제하는 케이스. 태그와 별개 플래그.
   const [prodCaution, setProdCaution] = useState(!!(tc && tc.prodCaution));
-  /* 이 케이스가 포함된 스위트 — 시작 상태(로그인)와 계정 역할은 스위트가 정한다. 케이스는 스위트를 모른다 */
+  /* 이 케이스가 포함된 스위트 — 작업 설정의 '먼저 실행' 기본값으로 쓴다. 케이스는 스위트를 모른다 */
   const usedIn = tc ? SL.suitesOfCase(fqaSuites, tc.id) : [];
-  /* 🔑 디버그 실행의 스위트 문맥 — 스위트 안에서 앞 케이스가 만든 상태(로그인 등)에서 시작하는 케이스는 혼자 돌리면 실패한다.
-     앞 단계를 먼저 돌리고 이어서 이 케이스를 돈다(기본: 앞 단계가 있는 첫 스위트). 계정 역할도 그 스위트를 따른다 */
-  const preOpts = usedIn.filter((su) => (su.items || []).indexOf(tc.id) > 0);
-  const [preSuId, setPreSuId] = useState(() => (preOpts[0] ? preOpts[0].id : 0));
-  const preSu = preOpts.find((su) => su.id === preSuId) || null;
+  /* 작업 설정 — 먼저 실행 · 계정. 저장하지 않는다 (만들고 확인할 때만 쓴다 · MQA 와 같음)
+     먼저 실행: 로그인처럼 이 케이스의 시작 화면을 만드는 케이스들. 기본값은 이 케이스가 든 첫 스위트에서 앞 순서 케이스
+     계정: 작업 환경의 테스트 계정 중 하나 — ${계정 ID} · ${계정 비밀번호} 에 들어간다. 기본값은 첫 계정 */
+  const preDefault = () => { const su = usedIn.find((x) => (x.items || []).indexOf(tc.id) > 0); return su ? su.items.slice(0, su.items.indexOf(tc.id)) : []; };
+  const [preIds, setPreIds] = useState(preDefault);
+  useEffect(() => { setPreIds(preDefault()); }, [tc && tc.id]);
+  const preCases = preIds.map((id) => fqaCases.find((c) => c.id === id)).filter(Boolean);
+  const preCand = fqaCases.filter((c) => (!tc || c.id !== tc.id) && !preIds.includes(c.id));
+  const [acctRaw, setAcct] = useState("");
   // 계정 변수 사용 여부 — Full-Code는 V['계정 ID'] 형태로 나타난다
   const usesAcct = steps.some((s) => /\$\{계정/.test((s.val || "") + (s.loc || "") + (s.code || ""))) || /계정 (ID|비밀번호)/.test(code || "");
   const [dragIdx, setDragIdx] = useState(null);
@@ -104,7 +109,7 @@ export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
     if (!dbg) { flash("이 케이스에 맞는 대상·환경이 없어 화면을 볼 수 없습니다"); return; }
     const before = [...badIdx].filter((k) => k < i + 1);
     if (before.length) { flash("앞선 스텝 " + before[0] + "번이 미확정이라 그 화면까지 갈 수 없습니다 — 앞 스텝부터 채우세요"); return; }
-    const pre = preSu ? preSu.items.indexOf(tc.id) : 0;
+    const pre = preCases.length;
     setPrep({ i, pre });
     timers.current.push(setTimeout(() => { setPrep(null); setPickIdx(i); }, 500 + 250 * (pre + i)));
   };
@@ -180,13 +185,13 @@ export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
   const dbg = dbgOpts.find((o) => refKey(o) === refKey(debugEnv)) || dbgOpts[0] || null;
   const dbgEnvRec = (() => { const sy = (fqaSystems || []).find((s) => s.id === (dbg || {}).systemId); return sy ? (sy.envs || []).find((e) => e.env === dbg.env) : null; })();
   const dbgAccts = (dbgEnvRec && dbgEnvRec.accts) || [];
-  // 계정 — 스위트 문맥이면 그 스위트의 역할, 아니면 풀의 첫 계정
-  const dbgRole = preSu ? (preSu.acctRole || "") : "";
-  const acctOk = dbgRole ? dbgAccts.some((a) => a.role === dbgRole) : (!usesAcct || dbgAccts.length > 0);
+  // 계정 — 작업 설정에서 고른 계정 (기본: 첫 계정). 이 케이스나 먼저 실행 케이스가 계정을 쓰는데 계정이 없으면 막는다
+  const acct = dbgAccts.find((a) => a.acct === acctRaw) || dbgAccts[0] || null;
+  const acctOk = !!acct || !(usesAcct || preCases.some(SL.usesAcct));
   // 디버그 실행 고유 오류 — 환경·계정. 스텝/데이터셋 오류(errs)는 하단 패널이 전담하므로 여기서 문구로 반복하지 않는다.
   const envErr =
     !dbg ? "이 케이스의 접점(" + surf + ")에 맞는 대상·환경이 없습니다"
-    : !acctOk ? (dbgRole ? "이 환경에 '" + dbgRole + "' 역할의 계정이 없습니다 (스위트 " + preSu.name + ")" : "이 환경의 계정 풀이 비어 있습니다")
+    : !acctOk ? "이 환경에 테스트 계정이 없습니다 — 대상·환경에서 계정을 추가하세요"
     : (!isFull && steps.length === 0) ? "스텝이 없습니다"
     : "";
   const runBlocked = !!envErr || errs.length > 0;   // 실행 차단 = 환경 문제 또는 스텝/데이터셋 오류
@@ -198,7 +203,6 @@ export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
     setRunRes(null); setQa("run");
     const last = tc ? lastOf(fqaRuns, tc.id) : "-";
     /* 앞 단계 — 저장된 내용으로 돈다(편집 중인 것은 이 케이스뿐). 앞 단계가 실패하면 이 케이스는 돌지 않는다 */
-    const preCases = preSu ? preSu.items.slice(0, preSu.items.indexOf(tc.id)).map((id) => fqaCases.find((c) => c.id === id)).filter(Boolean) : [];
     const rows = []; let preFail = null;
     preCases.forEach((c) => {
       if (preFail) return;
@@ -343,13 +347,12 @@ export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
             </label>
             <div className="mt-1.5 text-xs text-slate-500">데이터 변경/삭제 — 운영 환경 테스트 시 주의</div>
           </Card>
-          {/* 포함된 스위트 — 옛 '전제조건' 자리. 시작 상태(로그인)와 계정 역할은 스위트가 정한다 */}
+          {/* 포함된 스위트 — 실행 계획은 스위트 단위로 돈다 */}
           <Card className="p-3">
             <div className="mb-2 text-xs font-semibold text-slate-500">포함된 스위트</div>
             {usedIn.length ? <div className="space-y-1">{usedIn.map((su) => { const k = (su.items || []).indexOf(tc.id); return (
-              <div key={su.id} className="flex items-center justify-between gap-2 text-xs text-slate-700"><span className="min-w-0 truncate">{su.name} <span className="text-slate-500">· {k + 1}번째{su.acctRole ? " · " + su.acctRole : ""}</span></span><button onClick={() => goList("fqa-suites", { kind: "suite", dom: "FQA", id: su.id })} className="shrink-0 text-sky-700 hover:underline">순서 편집 →</button></div>
+              <div key={su.id} className="flex items-center justify-between gap-2 text-xs text-slate-700"><span className="min-w-0 truncate">{su.name} <span className="text-slate-500">· {k + 1}번째</span></span><button onClick={() => goList("fqa-suites", { kind: "suite", dom: "FQA", id: su.id })} className="shrink-0 text-sky-700 hover:underline">순서 편집 →</button></div>
             ); })}</div> : <div className="text-xs text-slate-500">없음 — 스위트에 넣어야 실행 계획에서 돕니다</div>}
-            {usesAcct && <div className="mt-2 text-xs text-slate-500">스텝이 계정 변수(<span className="font-mono text-sky-600">{"${계정 ID}"}</span>)를 씁니다 — 어느 역할의 계정인지는 스위트가 정합니다.</div>}
             {(() => { const rest = fqaSuites.filter((su) => !(su.items || []).includes(tc.id)); const isSaved = fqaCases.some((c) => c.id === tc.id); return rest.length > 0 && (
               <div className="mt-2 flex gap-1.5">
                 <div className="min-w-0 flex-1"><Select value={addSu} onChange={(e) => setAddSu(e.target.value)} disabled={!isSaved}><option value="">{isSaved ? "스위트에 넣기…" : "저장한 뒤 넣을 수 있습니다"}</option>{rest.map((su) => <option key={su.id} value={su.id}>{su.name}</option>)}</Select></div>
@@ -376,14 +379,20 @@ export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
               {/* 관리 수준은 현재 committed 기준 — entry(진입 시점)로 표시하면 변환 후에도 옛 값이 남는다 */}
               <div className="flex shrink-0 items-center gap-2"><span className="font-mono text-xs text-slate-500">{saved ? "rev " + curRev : "새 케이스"}</span><Badge kind={isFull ? "warn" : "active"}>{LV[committed]} 관리</Badge><Badge kind={stEK[status] || "warn"}>{saved ? status : "초안"}</Badge></div>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 border-t border-slate-200 pt-3">
-              <div className="flex items-center gap-3"><span className="w-24 shrink-0 text-xs text-slate-500">작업 환경</span><div className="min-w-0 flex-1">
-                <Select value={refKey(dbg)} onChange={(e) => { const o = dbgOpts.find((x) => refKey(x) === e.target.value); if (o) setDebugEnv({ systemId: o.systemId, env: o.env }); }}>
+            <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <div className="mb-2 flex items-center gap-1.5 text-xs"><Wrench size={12} className="text-slate-500" /><span className="font-semibold text-slate-700">작업 설정</span><span className="text-slate-500">· 만들고 확인할 때만 씁니다 · 케이스에 저장되지 않음</span></div>
+              <div className="grid grid-cols-2 gap-x-6 gap-y-2">
+                <WRow label="환경"><Select value={refKey(dbg)} onChange={(e) => { const o = dbgOpts.find((x) => refKey(x) === e.target.value); if (o) setDebugEnv({ systemId: o.systemId, env: o.env }); }}>
                   {dbgOpts.length === 0 && <option>맞는 환경 없음</option>}
                   {dbgOpts.map((o) => <option key={refKey(o)} value={refKey(o)}>{o.label}</option>)}
-                </Select></div></div>
+                </Select></WRow>
+                <WRow label="계정"><Select value={acct ? acct.acct : ""} onChange={(e) => setAcct(e.target.value)} disabled={!dbgAccts.length}>{dbgAccts.length ? dbgAccts.map((a) => <option key={a.acct} value={a.acct}>{(a.role ? a.role + " · " : "") + a.acct}</option>) : <option value="">이 환경에 계정 없음</option>}</Select></WRow>
+                <div className="col-span-2"><WRow label="먼저 실행"><div className="flex flex-wrap items-center gap-1.5">
+                  {preCases.map((c, k) => <span key={c.id} className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-xs text-slate-700" title={c.name}>{k > 0 && <span className="text-slate-400">→</span>}<span className="font-mono text-sky-600">{c.id}</span><span className="max-w-[8rem] truncate">{c.name}</span><button onClick={() => setPreIds(preIds.filter((x) => x !== c.id))} className="text-slate-400 hover:text-red-600" title="빼기"><X size={11} /></button></span>)}
+                  {preCand.length > 0 && <div className="w-48"><Select value="" onChange={(e) => e.target.value && setPreIds([...preIds, e.target.value])}><option value="">{preCases.length ? "+ 케이스" : "없음 · + 케이스"}</option>{preCand.map((c) => <option key={c.id} value={c.id}>{c.id} {c.name}</option>)}</Select></div>}
+                </div></WRow></div>
+              </div>
             </div>
-            <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500"><Info size={12} className="shrink-0" />작업 환경은 케이스에 저장하지 않습니다 — AI로 스텝 만들기 · 요소 집기 · 디버그 실행에 씁니다</div>
           </Card>
 
           {/* Full-Code 로 바꾼 케이스만 — 코드(관리 기준)와 변환 전 스텝(읽기 전용)을 오간다 */}
@@ -665,12 +674,9 @@ export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
                 <div className="flex items-center gap-2 text-slate-500"><RefreshCw size={14} className="text-sky-600" />실행 중…</div>
               ) : (
                 <>
-                  <div className="flex items-center gap-2"><Badge kind={runRes.verdict === "PASS" ? "pass" : "fail"}>{runRes.verdict}</Badge><span className="text-xs text-slate-500">{dbg ? dbg.label : ""}{dbgRole ? " · " + dbgRole : ""}</span></div>
-                  {/* 시작 상태 — 포함된 스위트의 앞 케이스를 자동으로 먼저 돈다. 고를 것이 둘 이상일 때만 바꿀 수 있다 */}
-                  {preOpts.length === 1 && <div className="text-xs text-slate-500">시작 상태: {preOpts[0].name} 앞 {preOpts[0].items.indexOf(tc.id)}건 먼저</div>}
-                  {preOpts.length > 1 && <div className="flex items-center gap-2 text-xs text-slate-600"><span className="shrink-0">시작 상태</span>
-                    <div className="min-w-0 flex-1"><Select value={String(preSuId)} onChange={(e) => setPreSuId(+e.target.value)}>{preOpts.map((su) => <option key={su.id} value={String(su.id)}>{su.name} — 앞 {su.items.indexOf(tc.id)}건 먼저 ({su.items.slice(0, su.items.indexOf(tc.id)).join(", ")})</option>)}</Select></div>
-                    <Btn icon={RefreshCw} onClick={runOne} disabled={runBlocked}>다시 실행</Btn></div>}
+                  <div className="flex items-center gap-2"><Badge kind={runRes.verdict === "PASS" ? "pass" : "fail"}>{runRes.verdict}</Badge><span className="text-xs text-slate-500">{dbg ? dbg.label : ""}{acct ? " · 계정 " + (acct.role ? acct.role + " · " : "") + acct.acct : ""}</span></div>
+                  {/* 먼저 실행 — 작업 설정에서 고른 케이스를 먼저 돌고 이어서 이 케이스를 돈다 */}
+                  <div className="flex items-center gap-2 text-xs text-slate-500"><span className="min-w-0 flex-1">먼저 실행: {preCases.length ? preCases.map((c) => c.id + " " + c.name).join(" → ") : "없음 — 빈 브라우저에서 시작"}</span><Btn icon={RefreshCw} onClick={runOne} disabled={runBlocked}>다시 실행</Btn></div>
                   {runRes.preFail && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">앞 단계 {runRes.preFail} 에서 실패 — 이 케이스는 실행하지 않았습니다</div>}
                   <div className="overflow-hidden rounded-lg border border-slate-200">
                     {runRes.steps.map((s, i) => s.head ? (
@@ -691,14 +697,14 @@ export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
         <Modal title="화면 준비" onClose={() => {}}>
           <div className="space-y-2 text-sm">
             <div className="text-slate-700">스텝 {prep.i + 1}의 요소를 고르려면 그 직전 화면이 필요합니다.</div>
-            <div className="flex items-center gap-2 text-xs text-slate-600"><RefreshCw size={13} className="animate-spin text-sky-600" />러너 브라우저 열기{prep.pre ? " → 앞 단계 " + prep.pre + "건 (" + preSu.name + ")" : ""}{prep.i ? " → 스텝 1" + (prep.i > 1 ? "~" + prep.i : "") + " 실행" : ""}</div>
+            <div className="flex items-center gap-2 text-xs text-slate-600"><RefreshCw size={13} className="animate-spin text-sky-600" />러너 브라우저 열기{prep.pre ? " → 먼저 실행 " + preCases.map((c) => c.id).join(", ") : ""}{prep.i ? " → 스텝 1" + (prep.i > 1 ? "~" + prep.i : "") + " 실행" : ""}</div>
             <div className="text-xs text-slate-500">{dbg ? dbg.label : ""}</div>
           </div>
         </Modal>
       )}
       {pickIdx !== null && steps[pickIdx] && <WebPickModal hint={(proc[(steps[pickIdx].n || 0) - 1] || {}).t || steps[pickIdx].loc} where={"스텝 " + (pickIdx + 1) + " 직전 화면"} forText={steps[pickIdx].act === "화면 검증"} onPick={onPick} onClose={() => setPickIdx(null)} />}
       {gen && <FqaGenModal tc={tc} proc={PL.compactProc(proc, []).proc} steps={steps} env={dbg ? { label: dbg.label, prod: !!(dbgEnvRec && dbgEnvRec.prod) } : null}
-        pre={preSu ? { suite: preSu, cases: preSu.items.slice(0, preSu.items.indexOf(tc.id)).map((id) => fqaCases.find((c) => c.id === id)).filter(Boolean) } : null}
+        pre={preCases} acct={acct}
         prodCaution={prodCaution} onApply={applyGen} onClose={() => setGen(false)} />}
       {paste && (
         <Modal title="여러 줄 붙여넣기" onClose={() => setPaste(null)}>

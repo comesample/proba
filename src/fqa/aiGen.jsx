@@ -18,8 +18,8 @@ const GEN_K = { "대기": "draft", "진행 중": "active", "완료": "pass", "�
 const isApi = (u) => u.act === "요청" || u.act === "응답 검증";
 const unitText = (u) => u.act + (u.loc ? " · " + u.loc : "") + (u.val && u.val !== "-" ? " · " + u.val : "");
 
-/* props: tc · proc(빈 행 제외) · steps(지금 스텝 — 있으면 바꿀지 묻는다) · env { label, prod } · pre { suite, cases } · prodCaution */
-export function FqaGenModal({ tc, proc, steps, env, pre, prodCaution, onApply, onClose }) {
+/* props: tc · proc(빈 행 제외) · steps(지금 스텝 — 있으면 바꿀지 묻는다) · env { label, prod } · pre [케이스] (작업 설정의 먼저 실행) · acct (작업 설정의 계정) · prodCaution */
+export function FqaGenModal({ tc, proc, steps, env, pre, acct, prodCaution, onApply, onClose }) {
   const [phase, setPhase] = useState("setup");   // setup | run | done | stopped
   const [units, setUnits] = useState([]);
   const [prep, setPrep] = useState([]);
@@ -41,7 +41,7 @@ export function FqaGenModal({ tc, proc, steps, env, pre, prodCaution, onApply, o
     setUnits(AI.draftWebSteps(proc).map((s, i) => ({ ...s, id: i, gs: "대기" })));
     /* 시작 상태 — 브라우저를 열고, 스위트의 앞 케이스를 저장된 내용으로 먼저 실행한다 */
     const pr = [{ label: "러너에서 브라우저 열기 · " + env.label, gs: "진행" },
-      ...(pre ? pre.cases.map((c) => ({ label: c.id + " " + c.name + " 실행 (앞 단계 · " + pre.suite.name + ")", gs: "대기" })) : [])];
+      ...(pre || []).map((c) => ({ label: c.id + " " + c.name + " 실행 (먼저 실행)", gs: "대기" }))];
     setPrep(pr); setPhase("run");
     let t = 600;
     pr.forEach((_, i) => { later(() => setPrep((x) => x.map((p, j) => (j === i ? { ...p, gs: "완료" } : j === i + 1 ? { ...p, gs: "진행" } : p))), t); t += 600; });
@@ -101,8 +101,9 @@ export function FqaGenModal({ tc, proc, steps, env, pre, prodCaution, onApply, o
             <div className="space-y-3">
               <div className="space-y-1.5 rounded-lg border border-slate-200 p-3 text-sm">
                 <div className="flex justify-between gap-3"><span className="text-slate-500">작업 환경</span><span className="text-slate-800">{env ? env.label : "—"}</span></div>
-                <div className="flex justify-between gap-3"><span className="text-slate-500">시작 상태</span><span className="text-right text-slate-800">{pre ? pre.suite.name + " 앞 " + pre.cases.length + "건 먼저" : "빈 브라우저"}</span></div>
-                <div className="pt-1 text-xs text-slate-500">디버그 실행과 같은 환경 · 시작 상태를 씁니다.</div>
+                <div className="flex justify-between gap-3"><span className="text-slate-500">계정</span><span className="text-slate-800">{acct ? (acct.role ? acct.role + " · " : "") + acct.acct : "—"}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-slate-500">먼저 실행</span><span className="text-right text-slate-800">{pre && pre.length ? pre.map((c) => c.id).join(" → ") : "없음 — 빈 브라우저"}</span></div>
+                <div className="pt-1 text-xs text-slate-500">에디터의 작업 설정을 그대로 씁니다.</div>
               </div>
               <div className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">러너의 브라우저에서 화면을 <b className="font-medium">실제로 조작</b>하며 절차 한 줄씩 스텝을 만듭니다.</div>
               {env && env.prod && <div className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />운영 환경입니다{prodCaution ? " — 운영주의 케이스라 실제 데이터가 바뀔 수 있습니다" : ""}.</div>}

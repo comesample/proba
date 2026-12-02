@@ -125,6 +125,7 @@ const envCovers = (env, surf) => {
 /* 🔑 '케이스 밖' 조건 검사 — 계획 화면(경고)과 실행 요청(차단)이 같은 함수를 쓴다.
    두 곳에 따로 구현하면 반드시 어긋나고, 어긋난 쪽이 조용히 통과시킨다.
    케이스 안(스텝·변수)은 저장 시점에 이미 막혔으므로 여기서 보지 않는다. */
+const usesAcctC = (c) => !!c && ((c.steps || []).some((x) => /\$\{계정/.test(String(x.val || ""))) || /\$\{계정/.test(String(c.code || "")));
 const outerChecks = (cs, env, datasets, suites) => {
   const roles = ((env || {}).accts || []).map((a) => a.role);
   const dsNames = (datasets || []).map((d) => d.name);
@@ -133,10 +134,14 @@ const outerChecks = (cs, env, datasets, suites) => {
   // 접점 ↔ 환경 — 감당 못 하면 그 접점 케이스는 전건 실패한다. 계획 수준 실패이므로 격리로 풀 일이 아니다.
   add("환경이 케이스의 접점을 감당하지 못합니다 — " + (!(env || {}).apiUrl ? "apiUrl 없음" : "webUrl 없음"), "환경 설정", "fqa-targets",
     cs.filter((c) => !envCovers(env, surfacesOf(c))), true);
-  // 계정 역할 — 스위트가 정한다. 풀에 역할이 없으면 주입할 값이 없어 그 스위트의 로그인이 실패한다
+  // 계정 역할 — 계획이 스위트마다 정한다(suites 는 planSuites 결과 · acctRole 포함). 이 환경에 그 역할 계정이 없으면 주입할 값이 없어 로그인이 실패한다
   const noRole = (suites || []).filter((s) => s.acctRole && !roles.includes(s.acctRole));
-  add("환경 계정 풀에 스위트의 계정 역할이 없습니다 — " + noRole.map((s) => s.name + "(" + s.acctRole + ")").join(", "), "환경 설정", "fqa-targets",
+  add("이 환경에 계정이 없는 역할이 있습니다 — " + noRole.map((s) => s.name + "(" + s.acctRole + ")").join(", "), "대상·환경", "fqa-targets",
     cs.filter((c) => noRole.some((s) => (s.items || []).includes(c.id))));
+  // 계정을 쓰는 케이스가 든 스위트인데 '계정 안 씀' — ${계정 ID} 가 비어 로그인이 실패한다
+  const needRole = (suites || []).filter((s) => !s.acctRole && (s.items || []).some((id) => cs.some((c) => c.id === id && usesAcctC(c))));
+  add("계정을 쓰는 스위트에 계정 역할이 없습니다 — " + needRole.map((s) => s.name).join(", "), "실행 계획", "fqa-plan",
+    cs.filter((c) => needRole.some((s) => (s.items || []).includes(c.id)) && usesAcctC(c)));
   // 데이터셋 — 사라졌으면 행이 0개가 되어 테스트가 0개 생성된다(실패도 통과도 아닌 무동작)
   add("참조하는 데이터셋이 없습니다", "데이터셋", "datasets",
     cs.filter((c) => c.dataset && c.dataset !== "-" && !dsNames.includes(c.dataset)));

@@ -16,7 +16,7 @@ import * as SL from "./suiteLogic.js";
 import { exportSuiteSpec } from "./stepLogic.js";
 
 const ST_K = { "승인": "pass", "검토중": "warn", "초안": "draft" };
-const META = ["name", "desc", "acctRole", "items"];
+const META = ["name", "desc", "items"];
 const pickMeta = (s) => Object.fromEntries(META.map((k) => [k, k === "items" ? [...(s.items || [])] : (s[k] || "")]));
 const SF0 = { name: "", desc: "" };
 const mixK = { "웹+API": "active", "API": "warn", "웹": "info" };
@@ -38,8 +38,6 @@ export function FqaSuiteScreen() {
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
   const view = selSuite && draft ? { ...selSuite, ...draft } : null;   // 판단은 편집 중인 모습으로 한다
 
-  /* 계정 역할 후보 — 등록된 모든 환경의 테스트 계정 역할 (실제 계정은 실행 계획의 환경이 넣는다) */
-  const roleOpts = [...new Set(fqaSystems.flatMap((sy) => (sy.envs || []).flatMap((e) => (e.accts || []).map((a) => a.role))).filter(Boolean))];
   // 접점(웹/API)은 든 케이스의 스텝에서 파생 — 스위트는 platform 을 갖지 않는다
   const mixOf = (s) => {
     const cs = SL.suiteCases(s, fqaCases);
@@ -76,7 +74,7 @@ export function FqaSuiteScreen() {
     if (!name) { flash("이름을 입력하세요"); return; }
     if (suites.some((s) => s.name === name)) { flash("같은 이름의 스위트가 이미 있습니다"); return; }
     const id = Date.now();
-    const su = { id, name, desc: form.desc || "", acctRole: "", items: [] };
+    const su = { id, name, desc: form.desc || "", items: [] };
     addFqaSuite(su); setSel(id); setDraft(pickMeta(su)); setOpen(false); flash("스위트가 추가되었습니다 — 케이스를 넣으세요");
   };
   /* 삭제 — 실행 계획이 쓰고 있으면 막는다. 케이스는 지워지지 않는다 */
@@ -131,9 +129,6 @@ export function FqaSuiteScreen() {
               </div>
               <Input value={draft.desc} onChange={(e) => set({ desc: e.target.value })} placeholder="설명 (선택) — 이 흐름이 검증하는 업무" />
               <div className="grid grid-cols-2 gap-3">
-                <Field label="계정 역할" hint="스텝의 ${계정 ID}·${계정 비밀번호}에 이 역할의 계정이 들어갑니다">
-                  <Select value={draft.acctRole} onChange={(e) => set({ acctRole: e.target.value })}><option value="">기본 (풀의 첫 계정)</option>{roleOpts.map((r) => <option key={r}>{r}</option>)}</Select>
-                </Field>
                 <Field label="실행 계획"><div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">{plansOf(selSuite.id).length ? plansOf(selSuite.id).map((p) => p.name).join(", ") : "없음"}</div></Field>
               </div>
             </Card>

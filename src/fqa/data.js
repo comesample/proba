@@ -49,16 +49,16 @@ export const surfaceOf = (act) => (API_ACTS.includes(act) ? "api" : WEB_ACTS.inc
 
 /* ── 대상(제품) · 환경(배포본 = 멀티 접점) ───────────────── */
 export const INIT_FQA_SYSTEMS = [
-  { id: 1, name: "온마켓", envs: [
+  { id: 1, name: "온마켓", roles: ["일반 사용자", "VIP", "관리자"], envs: [
     { env: "스테이징", prod: false, status: "연결됨", ver: "v5.12.0-rc",
       webUrl: "https://stg.onmarket.io",
       apiUrl: "https://api-stg.onmarket.io",
       accts: [
-        { role: "일반", acct: "qa_user01", secretRef: "${stg_test_pw}" },
+        /* 일반 사용자 계정 2개 — 이 역할 스위트 둘이 동시에 돌아도 세션이 겹치지 않는다 (워커마다 계정 하나) */
+        { role: "일반 사용자", acct: "qa_user01", secretRef: "${stg_test_pw}" },
+        { role: "일반 사용자", acct: "qa_user02", secretRef: "${stg_test_pw}" },
         { role: "VIP", acct: "qa_vip01", secretRef: "${stg_test_pw}" },
-        { role: "관리자", acct: "qa_admin", secretRef: "${stg_test_pw}" },
-        // 로그인 자체만 따로 검증하는 스위트에 쓰는 전용 계정 — 다른 스위트와 동시에 돌아도 세션이 겹치지 않게
-        { role: "로그인 전용", acct: "qa_login01", secretRef: "${stg_test_pw}" },
+        { role: "관리자", acct: "qa_admin", secretRef: "${stg_admin_pw}" },
       ],
       apiAuth: { type: "OAuth 2.0 (Client Credentials)", tokenUrl: "https://auth-stg.onmarket.io/oauth2/token", clientId: "proba-runner", clientSecret: "${stg_oauth_secret}", scope: "orders.read orders.write" },
       access: { basicAuth: true, baUser: "stg", baPw: "${stg_basic_pw}", tlsIgnore: true },
@@ -67,17 +67,18 @@ export const INIT_FQA_SYSTEMS = [
       webUrl: "https://www.onmarket.io",
       apiUrl: "https://api.onmarket.io",
       accts: [
-        { role: "일반", acct: "synth_prod01", secretRef: "${prod_synth_pw}" },
+        /* 운영은 합성 일반 사용자 계정만 — VIP · 관리자 역할 스위트는 운영에서 돌 수 없다 */
+        { role: "일반 사용자", acct: "synth_prod01", secretRef: "${prd_test_pw}" },
       ],
       apiAuth: { type: "OAuth 2.0 (Client Credentials)", tokenUrl: "https://auth.onmarket.io/oauth2/token", clientId: "proba-runner", clientSecret: "${prod_oauth_secret}", scope: "orders.read" },
       access: { basicAuth: false, baUser: "", baPw: "", tlsIgnore: false },
       deploy: { mode: "배포 웹훅 알림", verUrl: "", verPath: "$.version", interval: "15분" } },
   ] },
-  { id: 2, name: "고객센터", envs: [
+  { id: 2, name: "고객센터", roles: ["일반 사용자"], envs: [
     { env: "스테이징", prod: false, status: "연결됨", ver: "v2.3.0",
       webUrl: "https://stg-cs.onmarket.io",
       accts: [
-        { role: "일반", acct: "cs_qa01", secretRef: "${stg_test_pw}", status: "활성" },
+        { role: "일반 사용자", acct: "cs_qa01", secretRef: "${stg_test_pw}", status: "활성" },
       ],
       access: { basicAuth: false, baUser: "", baPw: "", tlsIgnore: true },
       deploy: { mode: "버전 엔드포인트 폴링", verUrl: "https://stg-cs.onmarket.io/health", verPath: "$.version", interval: "15분" } },
@@ -85,18 +86,18 @@ export const INIT_FQA_SYSTEMS = [
 ];
 
 /* ── 테스트 스위트 = 위에서부터 순서대로 실행하는 흐름 (fqa/suiteLogic.js) ──
-   로그인이 필요하면 1번에 로그인 케이스(TC-0031). 계정 역할이 다른 흐름은 스위트를 나눈다.
+   로그인이 필요하면 1번에 로그인 케이스(TC-0031). 어느 계정으로 돌지는 실행 계획이 스위트마다 고른다(스위트는 계정을 모른다).
    케이스는 스위트를 모른다 — TC-0031 은 네 스위트에서 재사용된다 */
 export const INIT_FQA_SUITES = [
-  { id: 1, name: "로그인 / 인증", desc: "로그인 → 세션 만료", acctRole: "일반", items: ["TC-0031", "TC-0055"] },
-  { id: 6, name: "OTP", desc: "로그인 전 — OTP 재발송", acctRole: "", items: ["TC-0203"] },
-  { id: 2, name: "회원가입", desc: "가입 폼 검증 (데이터셋 반복)", acctRole: "", items: ["TC-0021"] },
-  { id: 3, name: "메인 화면", desc: "로그인 → 배너 → 추천 상품", acctRole: "일반", items: ["TC-0031", "TC-0101", "TC-0102"] },
+  { id: 1, name: "로그인 / 인증", desc: "로그인 → 세션 만료", items: ["TC-0031", "TC-0055"] },
+  { id: 6, name: "OTP", desc: "로그인 전 — OTP 재발송", items: ["TC-0203"] },
+  { id: 2, name: "회원가입", desc: "가입 폼 검증 (데이터셋 반복)", items: ["TC-0021"] },
+  { id: 3, name: "메인 화면", desc: "로그인 → 배너 → 추천 상품", items: ["TC-0031", "TC-0101", "TC-0102"] },
   /* 같은 결제 흐름이라도 역할이 다르면 나눈다 — VIP 결제 / 일반 계정 쿠폰 */
-  { id: 4, name: "결제 / 주문", desc: "로그인(VIP) → 상품 선택(웹) → 결제(API) → 주문 확인", acctRole: "VIP", items: ["TC-0031", "TC-0301"] },
-  { id: 7, name: "쿠폰", desc: "로그인 → 쿠폰 적용 상태 반영", acctRole: "일반", items: ["TC-0031", "TC-0156"] },
+  { id: 4, name: "결제 / 주문", desc: "로그인 → 상품 선택(웹) → 결제(API) → 주문 확인 · VIP 계정으로 돈다", items: ["TC-0031", "TC-0301"] },
+  { id: 7, name: "쿠폰", desc: "로그인 → 쿠폰 적용 상태 반영", items: ["TC-0031", "TC-0156"] },
   /* 토큰 발급을 먼저 — 뒤 요청이 그 토큰을 쓴다. TC-0405(검토중)는 승인 뒤에 넣는다 */
-  { id: 5, name: "API 연동", desc: "토큰 발급 → 공개 API 계약 검증", acctRole: "", items: ["TC-0403", "TC-0401", "TC-0402", "TC-0404"] },
+  { id: 5, name: "API 연동", desc: "토큰 발급 → 공개 API 계약 검증", items: ["TC-0403", "TC-0401", "TC-0402", "TC-0404"] },
 ];
 
 /* ── 테스트케이스 = 상대경로 스텝 (환경 독립) ─────────────── */
@@ -344,17 +345,17 @@ export const INIT_FQA_RUNS = RUNS0.map((r) => { if (r.status !== "완료" || !(r
 
 /* ── 실행 계획 = 환경 1개(ID참조) + 스위트 다중 + 실행 옵션 ── */
 export const INIT_FQA_PLANS = [
-  { id: 1, name: "로그인 회귀 (스테이징)", targetRef: { systemId: 1, env: "스테이징" }, suiteIds: [1, 6], sched: "매일 22:00", schedule: { mode: "schedule", freq: "daily", time: "22:00", dow: 1, dom: 1, cron: "0 22 * * *", tz: "Asia/Seoul", active: true, ev: {}, summary: "매일 22:00" }, status: "활성",
+  { id: 1, name: "로그인 회귀 (스테이징)", targetRef: { systemId: 1, env: "스테이징" }, suiteIds: [1, 6], suiteRoles: { 1: "일반 사용자", 6: "" }, sched: "매일 22:00", schedule: { mode: "schedule", freq: "daily", time: "22:00", dow: 1, dom: 1, cron: "0 22 * * *", tz: "Asia/Seoul", active: true, ev: {}, summary: "매일 22:00" }, status: "활성",
     brow: ["Chromium"], res: "1920×1080", headless: true, video: "실패 시만", timeout: 30, workers: "4", retry: 1, onfail: "계속 진행", gate: 95 },
-  { id: 2, name: "전체 스모크 (운영)", targetRef: { systemId: 1, env: "운영" }, suiteIds: [3, 2], sched: "이벤트 · 배포 시", schedule: { mode: "event", freq: "weekly", time: "09:00", dow: 1, dom: 1, cron: "0 9 * * 1", tz: "Asia/Seoul", active: true, ev: { deploy: true }, summary: "이벤트 · 배포 시" }, status: "활성",
+  { id: 2, name: "전체 스모크 (운영)", targetRef: { systemId: 1, env: "운영" }, suiteIds: [3, 2], suiteRoles: { 3: "일반 사용자", 2: "" }, sched: "이벤트 · 배포 시", schedule: { mode: "event", freq: "weekly", time: "09:00", dow: 1, dom: 1, cron: "0 9 * * 1", tz: "Asia/Seoul", active: true, ev: { deploy: true }, summary: "이벤트 · 배포 시" }, status: "활성",
     brow: ["Chromium", "Firefox"], res: "1920×1080", headless: true, video: "녹화 안 함", timeout: 30, workers: "auto", retry: 0, onfail: "계속 진행", gate: 98 },
-  { id: 3, name: "결제 회귀 (웹+API)", targetRef: { systemId: 1, env: "스테이징" }, suiteIds: [4, 7], sched: "예약 없음", status: "초안",
+  { id: 3, name: "결제 회귀 (웹+API)", targetRef: { systemId: 1, env: "스테이징" }, suiteIds: [4, 7], suiteRoles: { 4: "VIP", 7: "일반 사용자" }, sched: "예약 없음", status: "초안",
     brow: ["Chromium"], res: "1440×900", headless: false, video: "전체 녹화", timeout: 30, workers: "2", retry: 2, onfail: "첫 에러 시 중단", gate: 100 },
   /* 회원가입 스위트를 도는 계획 — 데이터 구동 케이스(TC-0021)가 여기 들어온다.
      데이터셋을 지우면 이 계획이 사전 검사에서 막힌다. */
-  { id: 5, name: "회원가입 회귀 (스테이징)", targetRef: { systemId: 1, env: "스테이징" }, suiteIds: [2], sched: "예약 없음", status: "활성",
+  { id: 5, name: "회원가입 회귀 (스테이징)", targetRef: { systemId: 1, env: "스테이징" }, suiteIds: [2], suiteRoles: { 2: "" }, sched: "예약 없음", status: "활성",
     brow: ["Chromium"], res: "1920×1080", headless: true, video: "실패 시만", timeout: 30, workers: "2", retry: 1, onfail: "계속 진행", gate: 95 },
-  { id: 4, name: "API 스모크 (스테이징)", targetRef: { systemId: 1, env: "스테이징" }, suiteIds: [5], sched: "이벤트 · 배포 시", schedule: { mode: "event", freq: "weekly", time: "09:00", dow: 1, dom: 1, cron: "0 9 * * 1", tz: "Asia/Seoul", active: true, ev: { deploy: true }, summary: "이벤트 · 배포 시" }, status: "활성",
+  { id: 4, name: "API 스모크 (스테이징)", targetRef: { systemId: 1, env: "스테이징" }, suiteIds: [5], suiteRoles: { 5: "" }, sched: "이벤트 · 배포 시", schedule: { mode: "event", freq: "weekly", time: "09:00", dow: 1, dom: 1, cron: "0 9 * * 1", tz: "Asia/Seoul", active: true, ev: { deploy: true }, summary: "이벤트 · 배포 시" }, status: "활성",
     brow: ["Chromium"], res: "1920×1080", headless: true, video: "녹화 안 함", timeout: 30, workers: "4", retry: 1, onfail: "계속 진행", gate: 95 },
 ];
 

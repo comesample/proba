@@ -8,6 +8,7 @@ import { useApp } from "../common/context.js";
 import { VarRefInput } from "../common/VarRefInput.jsx";
 import { flatDevices, deviceBlock, devLabel, pickDefault, osName } from "./devices.js";
 import { DeviceSelect } from "./workPickers.jsx";
+import { AcctPoolCard, rolesOfSys } from "../common/AcctPoolCard.jsx";
 import { useRunner, isOnNewBuild } from "./flow.jsx";
 import * as BV from "./builds.js";
 
@@ -99,6 +100,7 @@ export function MqaTargetScreen() {
   const [ef, setEf] = useState({ env: "개발" });
   const [draft, setDraft] = useState({});
   const [nameDraft, setNameDraft] = useState(null);
+  const [rolesDraft, setRolesDraft] = useState(null);   // 테스트 계정 역할 — 대상 앱에서 한 번 정한다 (모든 환경 공통)
   const fileRef = useRef(null);
   /* 신규 조직은 대상 0건으로 시작한다 — sys.envs 접근 전에 막는다 */
   const sys = systems[sel] || systems[0] || null;
@@ -113,14 +115,34 @@ export function MqaTargetScreen() {
      앱 파일 작업(올리기·기본 지정·삭제)은 즉시 반영한다 — 파일을 올리고 저장을 잊으면 파일이 사라지는 게 더 나쁘다. */
   const cfg = { accts: [], ...env, ...draft };
   const setEnvCfg = (patch) => setDraft((d) => ({ ...d, ...patch }));
-  const dirty = Object.keys(draft).length > 0 || (nameDraft !== null && nameDraft !== ((sys || {}).name || ""));
+  /* 역할 목록 — 예전 데이터(역할 목록 없음)는 환경 계정의 역할에서 모은다 */
+  const savedRoles = rolesOfSys(sys);
+  const roles = rolesDraft || savedRoles;
+  const dirty = Object.keys(draft).length > 0 || (nameDraft !== null && nameDraft !== ((sys || {}).name || "")) || (rolesDraft !== null && JSON.stringify(rolesDraft) !== JSON.stringify(savedRoles));
   useEffect(() => { setNavGuard(dirty ? "저장하지 않은 변경이 있습니다. 이동하면 사라집니다.\n\n이동할까요?" : null); return () => setNavGuard(null); }, [dirty]);
-  useEffect(() => { setDraft({}); setNameDraft(null); setCheck(null); setChkId(""); }, [(sys || {}).id, envIdx]);
-  const guardSwitch = (fn) => { if (dirty && !window.confirm("저장하지 않은 변경이 있습니다. 이동하시겠습니까?")) return; setDraft({}); setNameDraft(null); fn(); };
+  useEffect(() => { setDraft({}); setNameDraft(null); setRolesDraft(null); setCheck(null); setChkId(""); }, [(sys || {}).id, envIdx]);
+  const guardSwitch = (fn) => { if (dirty && !window.confirm("저장하지 않은 변경이 있습니다. 이동하시겠습니까?")) return; setDraft({}); setNameDraft(null); setRolesDraft(null); fn(); };
   const choose = (i) => guardSwitch(() => { setSel(i); setEnvIdx(0); setCheck(null); });
   const patchEnv = (patch) => updateMqaSystem(sys.id, { envs: sys.envs.map((e, i) => (i === envIdx ? { ...e, ...patch } : e)) });
   const patchApp = (patch, extra) => patchEnv({ app: { ...app, ...patch }, ...(extra || {}) });
-  const saveCfg = () => { updateMqaSystem(sys.id, { ...(nameDraft !== null ? { name: nameDraft } : {}), envs: sys.envs.map((e, i) => (i === envIdx ? { ...e, ...draft } : e)) }); setDraft({}); setNameDraft(null); flash("설정 저장됨"); };
+  /* 역할을 지우면 모든 환경의 그 역할 계정도 지운다 — 저장할 때 반영 */
+  const saveCfg = () => {
+    const keep = (accts) => (accts || []).filter((a) => !a.role || roles.includes(a.role));
+    updateMqaSystem(sys.id, { ...(nameDraft !== null ? { name: nameDraft } : {}), ...(rolesDraft ? { roles: rolesDraft } : {}),
+      envs: sys.envs.map((e, i) => { const x = i === envIdx ? { ...e, ...draft } : e; return rolesDraft ? { ...x, accts: keep(x.accts) } : x; }) });
+    setDraft({}); setNameDraft(null); setRolesDraft(null); flash("설정 저장됨");
+  };
+  const addRole = (r) => {
+    if (roles.includes(r)) { flash("이미 있는 역할입니다"); return false; }
+    setRolesDraft([...roles, r]);
+  };
+  const delRole = (r) => {
+    const ps = (mqaPlans || []).filter((p) => p.systemId === sys.id && Object.values(p.suiteRoles || {}).includes(r));
+    if (ps.length) { flash("실행 계획이 쓰고 있어 지울 수 없습니다 — " + ps.map((p) => p.name).join(", ")); return; }
+    const n = sys.envs.reduce((k, e, i) => k + ((i === envIdx ? cfg.accts : e.accts) || []).filter((a) => a.role === r).length, 0);
+    if (n && !window.confirm("'" + r + "' 역할을 지우면 모든 환경의 이 역할 계정 " + n + "개도 함께 지워집니다 (설정 저장 시).\n\n지울까요?")) return;
+    setRolesDraft(roles.filter((x) => x !== r));
+  };
 
   /* ── 참조 무결성 — 실행 계획이 쓰고 있는 대상·환경·버전은 지울 수 없다 ── */
   const usedEnvs = ((sys || {}).envs || []).map((e) => e.env);
@@ -142,7 +164,7 @@ export function MqaTargetScreen() {
   const addTarget = () => {
     if (!tf.name.trim()) { flash("대상 이름을 입력하세요"); return; }
     if (systems.some((s) => s.name === tf.name.trim())) { flash("같은 이름의 대상이 이미 있습니다"); return; }
-    const ns = { id: Date.now(), name: tf.name.trim(), platforms: ["Android"], envs: [newEnv(tf.env, "")] };
+    const ns = { id: Date.now(), name: tf.name.trim(), platforms: ["Android"], roles: ["일반 사용자"], envs: [newEnv(tf.env, "")] };
     guardSwitch(() => { addMqaSystem(ns); setSel(0); setEnvIdx(0); setModal(null); setCheck(null); flash("대상이 추가되었습니다 — 앱 설치 파일을 올려 주세요"); });
   };
   const addEnv = () => {
@@ -355,26 +377,8 @@ export function MqaTargetScreen() {
               <div className="text-xs text-slate-500">버전·빌드 번호·앱 ID·최소 지원 OS는 파일에서 자동으로 읽습니다. 괄호 안 숫자가 빌드 번호이고, <span className="text-slate-700">최신</span>은 빌드 번호가 가장 높은 버전입니다. 테스트할 버전은 케이스 편집(작업 버전)과 실행 계획(최신 또는 특정 버전)에서 고릅니다.</div>
             </Card>
 
-            {/* 테스트 계정 — FQA 계정 풀과 동일. 로그인은 '흐름'이므로 케이스가 수행하고, 환경은 '누구로' 만 제공한다 */}
-            <Card className="space-y-3 p-4">
-              <div className="flex items-center justify-between">
-                <div className="text-sm font-semibold text-slate-800">테스트 계정</div>
-                <button onClick={() => setEnvCfg({ accts: [...(cfg.accts || []), { role: "", acct: "", secretRef: "" }] })} className="text-xs text-sky-600">+ 계정</button>
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2 px-1 text-xs text-slate-500"><span className="w-20 shrink-0">역할</span><span className="w-28 shrink-0">계정 ID</span><span className="flex-1">비밀번호 (변수 참조)</span><span className="w-4" /></div>
-                {(cfg.accts || []).map((a, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <div className="w-20 shrink-0"><Input value={a.role || ""} onChange={(e) => setEnvCfg({ accts: cfg.accts.map((x, j) => (j === i ? { ...x, role: e.target.value } : x)) })} placeholder="일반" /></div>
-                    <div className="w-28 shrink-0"><Input value={a.acct || ""} onChange={(e) => setEnvCfg({ accts: cfg.accts.map((x, j) => (j === i ? { ...x, acct: e.target.value } : x)) })} placeholder="qa_user02" className="font-mono text-xs" /></div>
-                    <div className="min-w-0 flex-1">{secretRef(a.secretRef, (val) => setEnvCfg({ accts: cfg.accts.map((x, j) => (j === i ? { ...x, secretRef: val } : x)) }), "${stg_test_pw}")}</div>
-                    <button onClick={() => setEnvCfg({ accts: cfg.accts.filter((_, j) => j !== i) })} className="shrink-0 text-slate-500 hover:text-red-600" title="계정 삭제"><X size={12} /></button>
-                  </div>
-                ))}
-                {(!cfg.accts || cfg.accts.length === 0) && <div className="px-1 py-2 text-xs text-slate-500">이 환경의 계정이 없습니다 — + 계정으로 추가</div>}
-              </div>
-              <div className="text-xs text-slate-500">스위트의 <span className="text-slate-700">계정 역할</span>과 같은 역할의 계정이 <span className="font-mono text-sky-600">{"${계정 ID}"}</span>·<span className="font-mono text-sky-600">{"${계정 비밀번호}"}</span>로 주입됩니다.{env.prod && " 운영 환경은 테스트 전용(합성) 계정만 쓰세요."}</div>
-            </Card>
+            {/* 테스트 계정 — 공용 카드 (FQA 와 같음) */}
+            <AcctPoolCard roles={roles} accts={cfg.accts} onAccts={(v) => setEnvCfg({ accts: v })} onAddRole={addRole} onDelRole={delRole} envName={env.env} prod={env.prod} secretInput={secretRef} />
 
             {/* API — 계정과 같은 자리에 둔다. 둘 다 "케이스가 모르는 환경 정보" 이고 실행할 때 주입된다.
                 케이스에는 'GET /v1/cart' 처럼 경로만 적히고, 앞의 주소는 여기서 붙는다. */}

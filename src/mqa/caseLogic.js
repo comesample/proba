@@ -381,13 +381,13 @@ export const toSuiteRobot = (s, cases) => {
   if (kws.length) L.push("*** Keywords ***", ...trimEnd(kws));
   return { text: trimEnd(L).join("\n") + "\n", warns };
 };
-/* 계정은 스위트의 계정 역할로 고른다. 비밀번호·토큰은 비워 둔다 (secretRef 이름만 주석으로 알려 준다) */
-export const toProbaResource = (s, env, cases) => {
-  const a = ((env && env.accts) || []).find((x) => x.role === s.acctRole) || ((env && env.accts) || [])[0] || {};
+/* 계정은 내보낼 때 고른 계정 (없으면 환경의 첫 계정). 스위트는 계정을 모른다. 비밀번호·토큰은 비워 둔다 (secretRef 이름만 주석으로 알려 준다) */
+export const toProbaResource = (s, env, cases, acct) => {
+  const a = acct || ((env && env.accts) || [])[0] || {};
   const app = (env && env.app) || {};
   const api = (s.items || []).some((id) => ((cases || []).find((c) => c.id === id) || { steps: [] }).steps.some((x) => (ACT[x.act] || {}).api));
   return [
-    "*** Settings ***", "Documentation" + SEP + "PROBA 실행 리소스 — " + (env ? env.env : "") + " 환경 · 계정 역할 " + (s.acctRole || "기본"),
+    "*** Settings ***", "Documentation" + SEP + "PROBA 실행 리소스 — " + (env ? env.env : "") + " 환경 · 계정 " + (a.acct ? (a.role ? a.role + " " : "") + a.acct : "없음"),
     "Library" + SEP + "AppiumLibrary", ...(api ? ["Library" + SEP + "RequestsLibrary"] : []), "",
     "*** Variables ***",
     "${REMOTE_URL}" + SEP + "http://127.0.0.1:4723",
