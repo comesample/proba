@@ -103,47 +103,47 @@ export const INIT_FQA_SUITES = [
 /* ── 테스트케이스 = 상대경로 스텝 (환경 독립) ─────────────── */
 export const INIT_FQA_CASES = [
   /* 케이스는 스위트를 모른다 — 소속 · 순서 · 계정 역할은 스위트(INIT_FQA_SUITES)가 갖는다 */
-  { id: "TC-0031", origin: "레코딩", name: "로그인 성공", tags: "smoke,critical", status: "승인", level: "Low-Code", dataset: "-", steps: [
+  { id: "TC-0031", origin: "레코딩", name: "로그인 성공", status: "승인", level: "Low-Code", dataset: "-", steps: [
     { act: "이동", loc: "/login", val: "-" },
     { act: "입력", loc: "[data-testid=userid]", val: "${계정 ID}" },
     { act: "입력", loc: "[data-testid=password]", val: "${계정 비밀번호}" },
     { act: "클릭", loc: "role=button[로그인]", val: "-" },
     { act: "화면 검증", loc: "[data-testid=welcome]", val: 'text = "환영합니다"' },
   ] },
-  { id: "TC-0203", origin: "레코딩", name: "OTP 재발송", tags: "regression", status: "승인", level: "Low-Code", dataset: "-", steps: [
+  { id: "TC-0203", origin: "레코딩", name: "OTP 재발송", status: "승인", level: "Low-Code", dataset: "-", steps: [
     { act: "이동", loc: "/login", val: "-" },
     { act: "클릭", loc: "role=button[OTP 재발송]", val: "-" },
     { act: "화면 검증", loc: "[data-testid=otp_msg]", val: 'text = "재발송되었습니다"' },
   ] },
   /* Full-Code = 케이스에 코드가 저장된다(스텝에서 재생성하지 않음). versions에 직전 버전 스냅샷이 쌓인다. */
-  { id: "TC-0055", origin: "직접 작성", name: "세션 만료 처리", tags: "regression", status: "승인", level: "Full-Code", dataset: "-", quarantined: false, rev: 3,
+  { id: "TC-0055", origin: "직접 작성", name: "세션 만료 처리", status: "승인", level: "Full-Code", dataset: "-", quarantined: false, rev: 3,
     steps: [
       { act: "코드 스텝", loc: "", val: "", code: "await page.context().clearCookies();\nawait page.goto('/my');\nawait expect(page).toHaveURL(/\\/login/);" },
     ],
     code: "import { test, expect } from '@playwright/test';\n\ntest('TC-0055 세션 만료 처리', async ({ page }) => {\n  await page.context().clearCookies();\n  await page.goto('/my');\n  await expect(page).toHaveURL(/\\/login/);\n});",
     /* 리비전 = 그 시점의 전체 스냅샷 (최신이 앞) */
     versions: [
-      { rev: 2, at: "2026-06-14 11:20", by: "김지훈", note: "", level: "Full-Code", name: "세션 만료 처리", suiteId: 1, tags: "regression", dataset: "-", acctRole: "",
+      { rev: 2, at: "2026-06-14 11:20", by: "김지훈", note: "", level: "Full-Code", name: "세션 만료 처리", dataset: "-",
         steps: [{ act: "코드 스텝", loc: "", val: "", code: "await page.goto('/my');\nawait expect(page).toHaveURL(/\\/login/);" }],
         code: "import { test, expect } from '@playwright/test';\n\ntest('TC-0055 세션 만료 처리', async ({ page }) => {\n  await page.goto('/my');\n  await expect(page).toHaveURL(/\\/login/);\n});" },
-      { rev: 1, at: "2026-05-30 09:05", by: "이서연", note: "", level: "Low-Code", name: "세션 만료 확인", suiteId: 1, tags: "", dataset: "-", acctRole: "",
+      { rev: 1, at: "2026-05-30 09:05", by: "이서연", note: "", level: "Low-Code", name: "세션 만료 확인", dataset: "-",
         steps: [
           { act: "이동", loc: "/my", val: "-" },
           { act: "화면 검증", loc: "[data-testid=login-form]", val: "visible = true" },
         ],
         code: "" },
     ] },
-  { id: "TC-0021", origin: "레코딩", name: "회원가입 이메일 형식 검증", tags: "regression", status: "승인", level: "Low-Code", dataset: "signup_emails", steps: [
+  { id: "TC-0021", origin: "레코딩", name: "회원가입 이메일 형식 검증", status: "승인", level: "Low-Code", dataset: "signup_emails", steps: [
     { act: "이동", loc: "/signup", val: "-" },
     { act: "입력", loc: "[data-testid=email]", val: '"invalid-email"' },
     { act: "클릭", loc: "role=button[다음]", val: "-" },
     { act: "화면 검증", loc: "[data-testid=error]", val: 'text = "올바른 이메일 형식이 아닙니다"' },
   ] },
-  { id: "TC-0101", origin: "레코딩", name: "메인 배너 노출", tags: "smoke", status: "승인", level: "Low-Code", dataset: "-", steps: [
+  { id: "TC-0101", origin: "레코딩", name: "메인 배너 노출", status: "승인", level: "Low-Code", dataset: "-", steps: [
     { act: "이동", loc: "/", val: "-" },
     { act: "화면 검증", loc: "[data-testid=main-banner]", val: "visible = true" },
   ] },
-  { id: "TC-0102", origin: "레코딩", name: "추천 상품 카드 렌더", tags: "smoke", status: "승인", level: "Low-Code", dataset: "-", steps: [
+  { id: "TC-0102", origin: "레코딩", name: "추천 상품 카드 렌더", status: "승인", level: "Low-Code", dataset: "-", steps: [
     { act: "이동", loc: "/", val: "-" },
     { act: "화면 검증", loc: "[data-testid=product-card]", val: "count >= 3" },
   ] },
@@ -151,7 +151,7 @@ export const INIT_FQA_CASES = [
   /* ★ 혼합 케이스 — 웹으로 담고 → 결제 API 호출 → 다시 웹으로 확인 (한 세션·한 케이스)
      결제 요청은 웹 세션 쿠키를 그대로 쓰므로 장바구니 상태가 이어진다.
      응답의 orderId를 save로 저장해 뒤의 웹 스텝에서 ${orderId}로 사용한다. */
-  { id: "TC-0301", origin: "직접 작성", name: "상품 선택(웹) → 결제(API) → 주문 확인(웹)", tags: "critical", status: "승인", level: "Low-Code", dataset: "-", steps: [
+  { id: "TC-0301", origin: "직접 작성", name: "상품 선택(웹) → 결제(API) → 주문 확인(웹)", status: "승인", level: "Low-Code", dataset: "-", steps: [
     { act: "이동", loc: "/products", val: "-" },
     { act: "클릭", loc: "[data-testid=product-featured]", val: "-" },
     { act: "클릭", loc: "role=button[장바구니 담기]", val: "-" },
@@ -164,7 +164,7 @@ export const INIT_FQA_CASES = [
   ] },
   /* 로그인된 상태에서 시작하는 케이스 — 스텝에 로그인이 없다. 검증할 내용만 남는다.
      로그인은 스위트가 1번에 로그인 케이스(TC-0031)를 두어 해결한다 (쿠폰 스위트) */
-  { id: "TC-0156", origin: "레코딩", name: "쿠폰 적용 상태 반영", tags: "regression", status: "승인", level: "Low-Code", dataset: "-", quarantined: false,
+  { id: "TC-0156", origin: "레코딩", name: "쿠폰 적용 상태 반영", status: "승인", level: "Low-Code", dataset: "-", quarantined: false,
     // 자연어 절차 — 스텝 n = 절차 번호 (레코딩 뒤 사람이 적어 둔 예)
     proc: [{ t: "내 쿠폰 화면으로 간다", e: "" }, { t: "쿠폰 적용 버튼을 누른다", e: "쿠폰 상태가 '적용됨'으로 바뀐다" }],
     steps: [
@@ -173,29 +173,29 @@ export const INIT_FQA_CASES = [
     { n: 2, act: "화면 검증", loc: "[data-testid=coupon_status]", val: 'text = "적용됨"' },
   ] },
 
-  { id: "TC-0401", origin: "API 임포트", name: "사용자 조회", tags: "smoke", status: "승인", level: "Low-Code", dataset: "-", steps: [
+  { id: "TC-0401", origin: "API 임포트", name: "사용자 조회", status: "승인", level: "Low-Code", dataset: "-", steps: [
     { act: "요청", loc: "GET /v1/users/qa_user01", val: "-", body: "", headers: "", save: "" },
     { act: "응답 검증", loc: "상태코드", val: "200" },
     { act: "응답 검증", loc: "$.name", val: "존재" },
   ] },
   /* 생성 → 저장(userId) → 조회 : save 체이닝 */
-  { id: "TC-0402", origin: "API 임포트", name: "사용자 생성 후 조회", tags: "regression", status: "승인", level: "Low-Code", dataset: "signup_emails", steps: [
+  { id: "TC-0402", origin: "API 임포트", name: "사용자 생성 후 조회", status: "승인", level: "Low-Code", dataset: "signup_emails", steps: [
     { act: "요청", loc: "POST /v1/users", val: "-", body: '{ "name": "${row.name}", "phone": "010-0000-0000" }', headers: "", save: "userId = $.id" },
     { act: "응답 검증", loc: "상태코드", val: "201" },
     { act: "요청", loc: "GET /v1/users/${userId}", val: "-", body: "", headers: "", save: "" },
     { act: "응답 검증", loc: "상태코드", val: "200" },
   ] },
-  { id: "TC-0403", origin: "직접 작성", name: "로그인 토큰 발급", tags: "smoke,critical", status: "승인", level: "Full-Code", dataset: "-", steps: [
+  { id: "TC-0403", origin: "직접 작성", name: "로그인 토큰 발급", status: "승인", level: "Full-Code", dataset: "-", steps: [
     { act: "요청", loc: "POST /v1/auth/login", val: "-", body: '{ "id": "${계정 ID}", "pw": "${계정 비밀번호}" }', headers: "", save: "token = $.token" },
     { act: "응답 검증", loc: "상태코드", val: "200" },
     { act: "응답 검증", loc: "$.token", val: "존재" },
   ] },
-  { id: "TC-0404", origin: "API 임포트", name: "상품 목록 조회", tags: "smoke", status: "승인", level: "Low-Code", dataset: "-", steps: [
+  { id: "TC-0404", origin: "API 임포트", name: "상품 목록 조회", status: "승인", level: "Low-Code", dataset: "-", steps: [
     { act: "요청", loc: "GET /v1/products", val: "-", body: "", headers: "Accept: application/json", save: "" },
     { act: "응답 검증", loc: "상태코드", val: "200" },
     { act: "응답 검증", loc: "$.items", val: "존재" },
   ] },
-  { id: "TC-0405", origin: "API 임포트", name: "사용자 삭제", tags: "regression", status: "검토중", level: "Low-Code", dataset: "-", steps: [
+  { id: "TC-0405", origin: "API 임포트", name: "사용자 삭제", status: "검토중", level: "Low-Code", dataset: "-", steps: [
     { act: "요청", loc: "DELETE /v1/users/qa_user01", val: "-", body: "", headers: "", save: "" },
     { act: "응답 검증", loc: "상태코드", val: "204" },
   ] },

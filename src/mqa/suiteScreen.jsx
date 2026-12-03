@@ -13,7 +13,6 @@ import { useApp } from "../common/context.js";
 import * as SL from "./suiteLogic.js";
 import { toSuiteRobot, toProbaResource } from "./caseLogic.js";
 
-const tagList = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
 const ST_K = { "승인": "pass", "검토중": "warn", "초안": "draft" };
 export const suiteName = (suites, id) => ((suites || []).find((s) => s.id === id) || {}).name || "";
 const META = ["name", "desc", "items"];
@@ -46,7 +45,7 @@ export function MqaSuiteScreen() {
   const [addOpen, setAddOpen] = useState(false);
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState([]);
-  const addCands = view ? mqaCases.filter((c) => c.systemId === view.systemId && !(view.items || []).includes(c.id) && (!q || (c.id + " " + c.name + " " + (c.tags || "")).toLowerCase().includes(q.toLowerCase()))) : [];
+  const addCands = view ? mqaCases.filter((c) => c.systemId === view.systemId && !(view.items || []).includes(c.id) && (!q || (c.id + " " + c.name).toLowerCase().includes(q.toLowerCase()))) : [];
   const addPicked = () => { if (!picked.length) { flash("추가할 케이스를 고르세요"); return; } set({ items: [...draft.items, ...picked] }); setPicked([]); setAddOpen(false); setQ(""); };
 
   const save = () => {
@@ -141,7 +140,6 @@ export function MqaSuiteScreen() {
                     <span className="w-16 shrink-0 font-mono text-sky-600">{id}</span>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-slate-800">{c ? c.name : "—"}</div>
-                      {c && tagList(c.tags).length > 0 && <div className="mt-0.5 flex flex-wrap gap-1">{tagList(c.tags).map((t) => <span key={t} className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-500">{t}</span>)}</div>}
                     </div>
                     {bad && <span className="shrink-0 text-amber-700">{bad}</span>}
                     {c && <Badge kind={c.level === "Full-Code" ? "warn" : "active"}>{c.level || "Low-Code"}</Badge>}
@@ -169,7 +167,7 @@ export function MqaSuiteScreen() {
       {addOpen && view && (
         <Modal title={"케이스 추가 · " + draft.name} onClose={() => setAddOpen(false)}>
           <div className="space-y-3">
-            <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="TC·이름·태그 검색" />
+            <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="TC·이름 검색" />
             <div className="text-xs text-slate-500">같은 앱({sysName(view.systemId)})의 케이스 · 고른 순서대로 끝에 붙습니다</div>
             <div className="max-h-80 overflow-y-auto rounded-lg border border-slate-200">
               {addCands.map((c) => { const k = picked.indexOf(c.id); return (

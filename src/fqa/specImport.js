@@ -73,8 +73,10 @@ export const parseSpec = (text, file) => {
     const open = m.index + m[0].length - 1; const end = blockEnd(src, open); if (end < 0) break;
     const body = src.slice(open + 1, end).split("\n").map((l) => l.replace(/^\s{2,4}/, "")).filter((l) => l.trim());
     const name = strOf(m, 1);
-    const tags = [...new Set([...(name.match(/@\w+/g) || []), ...(((m[4] || "").match(/@\w+/g)) || [])].map((t) => t.slice(1)))];
-    tests.push({ name: name.replace(/\s*@\w+/g, "").trim(), tags, body, file });
+    // Playwright 태그(@smoke 등)는 이름에서 떼고 버린다 — PROBA 는 태그를 쓰지 않는다 (실행 대상은 스위트가 정한다)
+    const TAG_NOTE = "태그(@…)는 가져오지 않습니다 — 실행 대상은 스위트가 정합니다";
+    if ((/@\w+/.test(name) || /@\w+/.test(m[4] || "")) && !notes.includes(TAG_NOTE)) notes.push(TAG_NOTE);
+    tests.push({ name: name.replace(/\s*@\w+/g, "").trim(), body, file });
     re.lastIndex = end;
   }
   return { tests, notes, imports };

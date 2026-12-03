@@ -2,7 +2,7 @@
 // MQA 테스트케이스 — FQA 테스트케이스와 같은 뼈대
 //   목록: 검색·필터·[새 TC] / 체크박스 일괄 처리 / 행 클릭 → 오른쪽 미리보기 패널 → 편집(에디터)
 //   생성: 직접 작성(팝업 → 에디터) · TC 임포트(Excel/CSV → 자연어 절차) · 스크립트 임포트(Robot Framework → 스텝) — 결과물 종류로 나눈다
-//   에디터: 좌 속성 열(대상·태그·운영주의·포함된 스위트·복제·변경 이력) / 우 정체 카드 → 모드 전환·디버그 실행 → 스텝 표
+//   에디터: 좌 속성 열(대상·운영주의·포함된 스위트) · 더보기(복제·변경 이력) / 우 정체 카드 → 모드 전환·디버그 실행 → 스텝 표
 // MQA 만의 것
 //   · 자연어 절차 카드 (정본 3단의 첫 단계) + AI로 양식 정리 / AI로 스텝 만들기
 //   · 스텝의 절차 번호 연결 · 확정/미확정 · 요소 집기(기기 화면에서)
@@ -11,7 +11,7 @@
 // 상태: 초안 → 검토중 → 승인 (FQA 와 동일. 저장하면 검토중, 미확정이 남으면 초안으로 저장)
 // ============================================================
 import { useState, useEffect, useRef, Fragment } from "react";
-import { Info, Wrench, XCircle, Sparkles, MousePointerClick, Play, Upload, FileText, FileCode, Plus, Save, X, Trash2, ChevronLeft, ChevronDown, CheckCircle2, AlertTriangle, Search, Code2, RefreshCw, Smartphone, Pencil, Copy, History, ArrowRight, Layers, Tag, GripVertical, Lock, MoreHorizontal, Braces, KeyRound, ShieldCheck } from "lucide-react";
+import { Info, Wrench, XCircle, Sparkles, MousePointerClick, Play, Upload, FileText, FileCode, Plus, Save, X, Trash2, ChevronLeft, ChevronDown, CheckCircle2, AlertTriangle, Search, Code2, RefreshCw, Smartphone, Pencil, Copy, History, ArrowRight, Layers, GripVertical, Lock, MoreHorizontal, Braces, KeyRound, ShieldCheck } from "lucide-react";
 import { Card, Badge, Btn, Field, Input, Select, Modal, Toast, useToast, PageToolbar, Portal } from "../common/ui.jsx";
 import { useApp } from "../common/context.js";
 import * as L from "./caseLogic.js";
@@ -24,10 +24,7 @@ import { ExcelImport as TcExcelImport, ScriptImport } from "../common/TcImport.j
 /* ───────── 공통 ───────── */
 const ST_K = { "초안": "draft", "검토중": "warn", "승인": "pass" };
 const LV_K = { "Low-Code": "active", "Full-Code": "warn" };   // FQA 와 같은 관리 수준 — Low-Code: 스텝이 정본 / Full-Code: .robot 원문이 정본 (단방향)
-const TAGS = ["smoke", "regression", "critical"];
-const TAG_DESC = { smoke: "배포 직후 핵심 경로", regression: "전체 회귀", critical: "실패 시 배포 중단" };
-const tagList = (t) => String(t || "").split(/[,\s]+/).filter(Boolean);
-const EDIT_FIELDS = ["name", "tags", "pre", "proc", "steps", "level", "code", "mismatch", "baseBuild", "prodCaution"];
+const EDIT_FIELDS = ["name", "pre", "proc", "steps", "level", "code", "mismatch", "baseBuild", "prodCaution"];
 const DEF = { proc: [], steps: [], level: "Low-Code", mismatch: false, prodCaution: false };
 const pickFields = (c) => Object.fromEntries(EDIT_FIELDS.map((k) => [k, c[k] === undefined || c[k] === null ? (k in DEF ? DEF[k] : "") : c[k]]));
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -44,14 +41,6 @@ const taCls = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text
 const Hdr = ({ icon: Icon, title, desc, badge }) => (
   <div className="mb-1 flex items-center gap-2"><Icon size={16} className="text-sky-600" /><span className="text-sm font-semibold text-slate-900">{title}</span>{badge && <Badge kind="active">{badge}</Badge>}{desc && <span className="text-xs text-slate-500">{desc}</span>}</div>
 );
-const TagPicker = ({ value, onChange }) => {
-  const on = tagList(value);
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {TAGS.map((t) => <button key={t} title={TAG_DESC[t]} onClick={() => onChange((on.includes(t) ? on.filter((x) => x !== t) : [...on, t]).join(","))} className={"rounded-full border px-2.5 py-0.5 text-xs " + (on.includes(t) ? "border-sky-600 bg-sky-100 text-sky-700" : "border-slate-300 bg-white text-slate-500 hover:bg-slate-100")}>{t}</button>)}
-    </div>
-  );
-};
 
 /* ═══════════ 목록 ═══════════ */
 export function MqaCasesScreen() {
@@ -67,22 +56,20 @@ export function MqaCasesScreen() {
   const [q, setQ] = useState("");
   const [stf, setStf] = useState("전체");
   const [suiteF, setSuiteF] = useState("전체");
-  const [tagF, setTagF] = useState("전체");
   const [sysF, setSysF] = useState("전체");
   const [sel, setSel] = useState(null);              // 에디터에 연 케이스 (새 케이스면 아직 저장 전)
   const [open, setOpen] = useState(null);            // 미리보기 패널
   const [picked, setPicked] = useState(new Set());
   const [suiteModal, setSuiteModal] = useState(null);
-  const [tagModal, setTagModal] = useState(null);
   /* 대시보드 KPI(승인 대기 등)에서 넘어온 경우 — 상태 필터만 걸어서 목록으로 연다 */
-  useEffect(() => { if (pendingSelect && pendingSelect.kind === "cases" && pendingSelect.dom === "MQA") { setMode("목록"); setSuiteF("전체"); setQ(""); setStf(pendingSelect.st || "전체"); setTagF("전체"); setSysF("전체"); setPendingSelect(null); } }, [pendingSelect]);
+  useEffect(() => { if (pendingSelect && pendingSelect.kind === "cases" && pendingSelect.dom === "MQA") { setMode("목록"); setSuiteF("전체"); setQ(""); setStf(pendingSelect.st || "전체"); setSysF("전체"); setPendingSelect(null); } }, [pendingSelect]);
   /* 좌측 메뉴 '테스트케이스' 재클릭 → 목록으로 (미저장 확인은 goTo 가 이미 했다). 처음 마운트 때는 무시 */
   const tick0 = useRef(navTick);
   useEffect(() => { if (navTick === tick0.current) return; editorDirty.current = false; setMode("목록"); setOpen(null); setBlank(null); setAddOpen(false); }, [navTick]);
   useEffect(() => { if (mqaEditTc) { const id = typeof mqaEditTc === "string" ? mqaEditTc : mqaEditTc.id; const c = mqaCases.find((x) => x.id === id); if (c) { setSel(c); setMode("edit"); } setMqaEditTc(null); } }, [mqaEditTc]);
 
   const sysName = (id) => (mqaSystems.find((s) => s.id === id) || {}).name || "—";
-  const list = mqaCases.filter((c) => (stf === "전체" || c.status === stf) && (suiteF === "전체" || (suiteById(+suiteF) && SL.usesCase(suiteById(+suiteF), c.id))) && (tagF === "전체" || tagList(c.tags).includes(tagF)) && (sysF === "전체" || String(c.systemId) === sysF) && (c.id + c.name + sn(c.id) + c.tags).toLowerCase().includes(q.toLowerCase()))
+  const list = mqaCases.filter((c) => (stf === "전체" || c.status === stf) && (suiteF === "전체" || (suiteById(+suiteF) && SL.usesCase(suiteById(+suiteF), c.id))) && (sysF === "전체" || String(c.systemId) === sysF) && (c.id + c.name + sn(c.id)).toLowerCase().includes(q.toLowerCase()))
     .slice().sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
   const delCase = (c, after) => { const us = SL.suitesOfCase(mqaSuites, c.id); if (!window.confirm(c.id + " 삭제할까요? 되돌릴 수 없습니다." + (us.length ? "\n\n이 케이스가 포함된 스위트에서도 빠집니다:\n" + us.map((su) => " · " + su.name + " (" + ((su.items || []).indexOf(c.id) + 1) + "번째)").join("\n") : ""))) return; removeMqaCase(c.id); if (after) after(); flash(c.id + " 삭제됨"); };
   const togglePick = (id) => setPicked((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -108,35 +95,24 @@ export function MqaCasesScreen() {
     updateMqaSuite(su.id, { items: [...(su.items || []), ...ok.map((c) => c.id)] });
     flash(ok.length + "건 → " + su.name + " 끝에 추가" + (skip ? " · " + skip + "건 제외(이미 있음·다른 앱)" : "")); setSuiteModal(null); setPicked(new Set());
   };
-  const openTagModal = () => { const d = {}; pickedCases().forEach((c) => { d[c.id] = c.tags || ""; }); setTagModal(d); };
-  const tagOn = (id, t) => tagList(tagModal[id]).includes(t);
-  const togTag = (id, t) => setTagModal((d) => { const cur = tagList(d[id]); return { ...d, [id]: (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]).join(",") }; });
-  const colAll = (t) => Object.keys(tagModal || {}).every((id) => tagList(tagModal[id]).includes(t));
-  const togCol = (t) => setTagModal((d) => { const all = Object.keys(d).every((id) => tagList(d[id]).includes(t)); const o = {}; Object.keys(d).forEach((id) => { const cur = tagList(d[id]); o[id] = (all ? cur.filter((x) => x !== t) : (cur.includes(t) ? cur : [...cur, t])).join(","); }); return o; });
-  const applyTags = () => {
-    const tgt = pickedCases().filter((c) => (c.tags || "") !== (tagModal[c.id] || ""));
-    if (!tgt.length) { flash("변경된 태그가 없습니다"); setTagModal(null); return; }
-    tgt.forEach((c) => commitMqaCase(c.id, { tags: tagModal[c.id] || "" }, { note: "일괄 태그 변경" }));
-    flash(tgt.length + "건 태그 변경"); setTagModal(null); setPicked(new Set());
-  };
   const Back = () => <button onClick={() => { if (editorDirty.current && !window.confirm("저장하지 않은 변경이 있습니다. 목록으로 나가시겠습니까?")) return; editorDirty.current = false; setMode("목록"); }} className="mb-3 inline-flex items-center gap-1 text-xs text-sky-600"><ChevronLeft size={14} />테스트케이스 목록</button>;
   /* 직접 작성 — 빈 케이스를 만들고 에디터를 연다. 목록에는 첫 저장 때 들어간다 (FQA 와 동일) */
   const createBlank = () => {
     const name = (blank.name || "").trim();
     if (!name) { flash("TC 이름을 입력하세요"); return; }
     const sys = mqaSystems.find((s) => String(s.id) === String(blank.systemId));
-    const c = { id: nextTcId(mqaCases), origin: "직접 작성", name, systemId: sys ? sys.id : blank.systemId, tags: "", status: "초안", level: "Low-Code", pre: "", proc: [], steps: [], code: "", mismatch: false, baseBuild: "", isNew: true };
+    const c = { id: nextTcId(mqaCases), origin: "직접 작성", name, systemId: sys ? sys.id : blank.systemId, status: "초안", level: "Low-Code", pre: "", proc: [], steps: [], code: "", mismatch: false, baseBuild: "", isNew: true };
     setBlank(null); setSel(c); setMode("edit");
   };
   /* 가져오기 공통 — 모두 '초안' 으로 들어온다.
      AI 스텝 생성은 단말에서 앱을 조작해야 하므로 가져오기 단계에서는 하지 않는다 — 케이스마다 에디터에서 'AI로 스텝 만들기' */
   const doImport = (items, opt) => {
     const sys = mqaSystems.find((s) => String(s.id) === String(opt.systemId));
-    /* 파일의 '분류' 는 받지 않는다 — 스위트는 실행 흐름이라 가져온 뒤 스위트 화면에서 넣는다 (태그는 정해진 목록만 쓴다) */
+    /* 파일의 '분류' · 태그는 받지 않는다 — 스위트는 실행 흐름이라 가져온 뒤 스위트 화면에서 넣는다 */
     const build = envBuild(((sys && sys.envs) || []).find((e) => e.env === "스테이징") || ((sys && sys.envs) || [])[0]);
     items.forEach((it, i) => {
       const steps = it.steps && it.steps.length ? it.steps : [];
-      addMqaCase({ id: nextTcId(mqaCases, i + 1), systemId: sys ? sys.id : opt.systemId, status: "초안", pre: "", proc: [], level: "Low-Code", code: "", mismatch: false, tags: "", ...it, suite: undefined, steps, baseBuild: steps.length ? build : "" });
+      addMqaCase({ id: nextTcId(mqaCases, i + 1), systemId: sys ? sys.id : opt.systemId, status: "초안", pre: "", proc: [], level: "Low-Code", code: "", mismatch: false, ...it, suite: undefined, steps, baseBuild: steps.length ? build : "" });
     });
     setMode("목록");
     flash(items.length + "건 가져옴 (초안)" + (items.some((it) => !(it.steps || []).length && it.level !== "Full-Code") ? " · 스텝은 각 케이스에서 AI로 만드세요" : ""));
@@ -160,9 +136,8 @@ export function MqaCasesScreen() {
     <div className="space-y-4">
       <PageToolbar desc="앱 테스트 TC 저장소 · 자연어 절차 → 실행 스텝 · 생성·편집·관리" />
       <div className="flex items-center gap-2">
-        <div className="flex flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"><Search size={15} className="text-slate-500" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="TC·스위트·태그 검색" className="flex-1 bg-transparent text-sm text-slate-800 outline-none" /></div>
+        <div className="flex flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"><Search size={15} className="text-slate-500" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="TC·스위트 검색" className="flex-1 bg-transparent text-sm text-slate-800 outline-none" /></div>
         <div style={{ width: 150 }}><Select value={suiteF} onChange={(e) => setSuiteF(e.target.value)}><option value="전체">전체</option>{mqaSuites.map((x) => <option key={x.id} value={String(x.id)}>{x.name}</option>)}</Select></div>
-        <div style={{ width: 120 }}><Select value={tagF} onChange={(e) => setTagF(e.target.value)}><option>전체</option>{TAGS.map((t) => <option key={t}>{t}</option>)}</Select></div>
         {/* FQA 의 '접점' 필터 자리 — MQA 케이스는 대상(앱)에 속한다 */}
         <div style={{ width: 150 }}><Select value={sysF} onChange={(e) => setSysF(e.target.value)}><option value="전체">전체 앱</option>{mqaSystems.map((s) => <option key={s.id} value={String(s.id)}>{s.name}</option>)}</Select></div>
         <div style={{ width: 110 }}><Select value={stf} onChange={(e) => setStf(e.target.value)}><option>전체</option><option>승인</option><option>검토중</option><option>초안</option></Select></div>
@@ -183,7 +158,6 @@ export function MqaCasesScreen() {
           <Btn kind="primary" icon={CheckCircle2} onClick={() => bulkSet("승인")}>선택 승인</Btn>
           <Btn onClick={() => bulkSet("검토중")}>검토중으로</Btn>
           <Btn icon={Layers} onClick={() => setSuiteModal(firstSuite)} disabled={!mqaSuites.length}>스위트에 추가</Btn>
-          <Btn icon={Tag} onClick={openTagModal}>태그 지정</Btn>
           <Btn kind="danger" icon={Trash2} onClick={bulkDel}>선택 삭제</Btn>
           <Btn onClick={() => setPicked(new Set())}>선택 해제</Btn>
         </div>
@@ -197,34 +171,18 @@ export function MqaCasesScreen() {
           </div>
         </Modal>
       )}
-      {tagModal && (
-        <Modal wide title={"태그 지정 · " + picked.size + "건"} onClose={() => setTagModal(null)}>
-          <div className="space-y-3">
-            <div className="text-xs text-slate-500">칸을 눌러 케이스별로 켜고 끕니다. <span className="text-slate-700">열 머리</span>를 누르면 전체에 한 번에 적용됩니다.</div>
-            <div className="overflow-y-auto rounded-lg border border-slate-200" style={{ maxHeight: 380 }}>
-              <table className="w-full text-sm">
-                <thead><tr className="border-b border-slate-200 bg-slate-50 text-left text-slate-500"><th className="py-2 pl-3 pr-2 font-medium">케이스</th>{TAGS.map((t) => <th key={t} className="w-24 px-2 py-1.5 text-center"><button onClick={() => togCol(t)} title={TAG_DESC[t] + " · 전체 토글"} className={"w-full rounded-full border px-2 py-0.5 text-xs " + (colAll(t) ? "border-sky-600 bg-sky-100 font-semibold text-sky-700" : "border-slate-300 bg-white text-slate-500 hover:bg-slate-100")}>{t}</button></th>)}</tr></thead>
-                <tbody>{pickedCases().map((c) => (
-                  <tr key={c.id} className="border-b border-slate-200"><td className="py-1.5 pl-3 pr-2"><span className="font-mono text-xs text-slate-500">{c.id}</span> <span className="text-slate-700">{c.name}</span> <span className="text-xs text-slate-500">· {sn(c.id) || "스위트 없음"}</span></td>{TAGS.map((t) => <td key={t} className="px-2 py-1.5 text-center"><button onClick={() => togTag(c.id, t)} className={"rounded-full border px-2.5 py-0.5 text-xs " + (tagOn(c.id, t) ? "border-sky-600 bg-sky-100 text-sky-700" : "border-slate-200 bg-white text-slate-300 hover:bg-slate-100")}>{tagOn(c.id, t) ? t : "—"}</button></td>)}</tr>
-                ))}</tbody>
-              </table>
-            </div>
-            <div className="flex justify-end gap-2 pt-1"><Btn onClick={() => setTagModal(null)}>취소</Btn><Btn kind="primary" onClick={applyTags}>적용</Btn></div>
-          </div>
-        </Modal>
-      )}
       <Card className="overflow-hidden">
         <table className="w-full text-sm">
-          <thead><tr className="border-b border-slate-200 text-left text-slate-500"><th className="w-8 py-2.5 pl-4"><input type="checkbox" checked={allPicked} onChange={toggleAll} className="accent-sky-600" title="전체 선택" /></th><th className="py-2.5 pr-4 font-medium">ID</th><th className="font-medium">이름</th><th className="font-medium">스위트</th><th className="font-medium">태그</th><th className="font-medium">구성</th><th className="font-medium">관리</th><th className="font-medium">상태</th><th className="font-medium">수정</th><th></th></tr></thead>
+          <thead><tr className="border-b border-slate-200 text-left text-slate-500"><th className="w-8 py-2.5 pl-4"><input type="checkbox" checked={allPicked} onChange={toggleAll} className="accent-sky-600" title="전체 선택" /></th><th className="py-2.5 pr-4 font-medium">ID</th><th className="font-medium">이름</th><th className="font-medium">스위트</th><th className="font-medium">구성</th><th className="font-medium">관리</th><th className="font-medium">상태</th><th className="font-medium">수정</th><th></th></tr></thead>
           <tbody>
             {list.length === 0 && (
-              <tr><td colSpan={10} className="px-4 py-10 text-center">
+              <tr><td colSpan={9} className="px-4 py-10 text-center">
                 {mqaCases.length === 0 ? (<>
                   <div className="text-sm font-medium text-slate-700">등록된 테스트케이스가 없습니다</div>
                   <div className="mt-1.5 text-xs text-slate-500">직접 작성하거나, 기존 TC(Excel · CSV)나 Robot Framework 스크립트를 임포트할 수 있습니다. 실행하려면 <span className="text-slate-500">승인</span> 후 스위트에 넣으세요.</div>
                 </>) : (<>
                   <div className="text-sm text-slate-700">조건에 맞는 케이스가 없습니다</div>
-                  <div className="mt-1.5 text-xs text-slate-500">검색어·스위트·태그·앱·상태 필터를 확인하세요.</div>
+                  <div className="mt-1.5 text-xs text-slate-500">검색어·스위트·앱·상태 필터를 확인하세요.</div>
                 </>)}
               </td></tr>
             )}
@@ -236,7 +194,6 @@ export function MqaCasesScreen() {
                   <td className="py-3 pr-4 font-mono text-sky-600">{c.id}</td>
                   <td className="text-slate-800">{c.name}{L.changedProcs(c).length > 0 && <span title={"절차 " + L.changedProcs(c).join(", ") + "번 문장이 바뀌어 스텝 확인이 필요합니다"} className="ml-1.5 text-amber-600">●</span>}</td>
                   <td className="max-w-[180px] truncate text-slate-500" title={sn(c.id)}>{sn(c.id) || "—"}</td>
-                  <td>{tagList(c.tags).length ? <div className="flex gap-1">{tagList(c.tags).map((t) => <span key={t} className="rounded-full border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500">{t}</span>)}</div> : <span className="text-xs text-slate-500">-</span>}</td>
                   {/* 구성 — 어느 앱 · 미확정 */}
                   <td className="whitespace-nowrap">
                     <Badge kind="info">{sysName(c.systemId)}</Badge>
@@ -266,7 +223,6 @@ export function MqaCasesScreen() {
                 <div><div className="mb-1 text-xs text-slate-500">자연어 절차</div>{(oc.proc || []).length ? <ol className="space-y-0.5 text-xs text-slate-700">{oc.proc.map((p, i) => <li key={i}>{i + 1}. {p.t}{p.e && <span className="text-slate-500"> → {p.e}</span>}</li>)}</ol> : <div className="text-xs text-slate-500">없음</div>}</div>
                 <div><div className="mb-1 text-xs text-slate-500">실행 스텝</div><div className="text-xs text-slate-700">{oc.level === "Full-Code" ? "Full-Code(.robot 원문)로 관리" : (oc.steps || []).length + "개"}{u > 0 && <span className="ml-1.5 text-amber-700">· 미확정 {u}개</span>}{oc.baseBuild && <span className="ml-1.5 text-slate-500">· v{oc.baseBuild} 기준</span>}</div></div>
                 <div><div className="mb-1 text-xs text-slate-500">포함된 스위트</div>{SL.suitesOfCase(mqaSuites, oc.id).length ? <div className="space-y-0.5 text-xs text-slate-700">{SL.suitesOfCase(mqaSuites, oc.id).map((su) => <div key={su.id}>{su.name} <span className="text-slate-500">· {(su.items || []).indexOf(oc.id) + 1}번째</span></div>)}</div> : <div className="text-xs text-slate-500">없음 — 스위트에 넣어야 실행 계획에서 돕니다</div>}</div>
-                <div><div className="mb-1 text-xs text-slate-500">태그</div>{tagList(oc.tags).length ? <div className="flex flex-wrap gap-1.5">{tagList(oc.tags).map((t) => <span key={t} className="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs text-slate-700">{t}</span>)}</div> : <div className="text-xs text-slate-500">없음</div>}</div>
                 <div><div className="mb-1 text-xs text-slate-500">생성 경로</div><div className="text-xs text-slate-500">{oc.origin || "—"}</div></div>
                 {BV.verifiedVers(oc).length > 0 && <div><div className="mb-1 text-xs text-slate-500">확인된 앱 버전</div><div className="text-xs text-slate-700">{BV.verifiedVers(oc).map((v) => "v" + v).join(" · ")} <span className="text-slate-500">— 만든 버전 · 디버그 또는 정식 실행에서 통과한 버전</span></div></div>}
                 {oc.lastDry && <div><div className="mb-1 text-xs text-slate-500">마지막 디버그 실행</div><div className={"text-xs " + (oc.lastDry.result === "통과" ? "text-emerald-700" : "text-red-700")}>{oc.lastDry.at} · {oc.lastDry.env || ""} 앱 v{oc.lastDry.build} · {oc.lastDry.result}{oc.lastDry.failStep ? " (스텝 " + oc.lastDry.failStep + ")" : ""}</div></div>}
@@ -582,7 +538,7 @@ export function MqaCaseEditor({ tc, isNew, onDirty, onOpen }) {
   };
   const restore = (v) => {
     const x = v.x || {};
-    set({ name: v.name, tags: v.tags || "", steps: clone(v.steps || []), proc: clone(x.proc || []), level: v.level || "Low-Code", code: v.code || "", prodCaution: !!x.prodCaution, pre: x.pre || "" });
+    set({ name: v.name, steps: clone(v.steps || []), proc: clone(x.proc || []), level: v.level || "Low-Code", code: v.code || "", prodCaution: !!x.prodCaution, pre: x.pre || "" });
     setShowProc((x.proc || []).length > 0);
     setQa(null); flash("rev " + v.rev + " 내용으로 되돌림 — 저장하면 rev " + (curRev + 1) + "이 됩니다");
   };
@@ -626,11 +582,6 @@ export function MqaCaseEditor({ tc, isNew, onDirty, onOpen }) {
           <Card className="p-3">
             <div className="mb-2 text-xs font-semibold text-slate-500">대상 앱</div>
             <ReadonlyField value={(sys ? sys.name : "—") + " · Android"} title="대상 앱은 케이스를 만들 때 정해지며 바꿀 수 없습니다 — 로케이터가 앱마다 다르기 때문입니다" />
-          </Card>
-          <Card className="p-3">
-            <div className="mb-2 text-xs font-semibold text-slate-500">태그</div>
-            <TagPicker value={d.tags} onChange={(v) => set({ tags: v })} />
-            <div className="mt-1.5 text-xs text-slate-500">실행 계획이 태그로 대상을 고릅니다.</div>
           </Card>
           <Card className="p-3">
             <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={!!d.prodCaution} onChange={(e) => set({ prodCaution: e.target.checked })} className="accent-amber-500" /><span className="text-sm text-slate-800">운영주의</span></label>
@@ -867,7 +818,6 @@ export function MqaCaseEditor({ tc, isNew, onDirty, onOpen }) {
                     {(() => { const v = versions.find((x) => x.rev === verSel); if (!v) return <div className="py-12 text-center text-slate-500">리비전을 선택하세요.</div>; const x = v.x || {}; return (
                       <div className="space-y-1.5">
                         <div className="flex justify-between"><span className="text-slate-500">이름</span><span className="text-slate-800">{v.name}</span></div>
-                        <div className="flex justify-between"><span className="text-slate-500">태그</span><span className="text-slate-800">{v.tags || "—"}</span></div>
                         <div className="flex justify-between"><span className="text-slate-500">관리</span><span className="text-slate-800">{v.level || "Low-Code"}</span></div>
                         <div className="flex justify-between"><span className="text-slate-500">자연어 절차</span><span className="text-slate-800">{(x.proc || []).length}줄</span></div>
                         <div className="flex justify-between"><span className="text-slate-500">실행 스텝</span><span className="text-slate-800">{(v.steps || []).length}개 · 미확정 {L.unresolvedOf(v.steps)}</span></div>
@@ -1169,13 +1119,13 @@ export function RobotImport({ onImport, onCancel }) {
     if (!acc.tests.length) return { error: "테스트를 찾지 못했습니다 — Robot Framework 테스트 코드인지 확인하세요" };
     const kwMap = Object.fromEntries(acc.keywords.map((k) => [k.name, k]));
     const notes = [...new Set(acc.notes), ...(acc.keywords.length ? ["키워드 " + acc.keywords.map((k) => k.name).join(", ") + " — 따로 등록하지 않고 호출한 자리에 내용을 펼쳐 넣습니다. 로그인처럼 여러 케이스가 쓰는 앞 단계는 가져온 뒤 스위트 앞 순서 케이스로 두세요."] : [])];
-    return { files: acc.files, notes, keywords: acc.keywords, rows: acc.tests.map((t, i) => ({ key: i, name: t.name, tags: t.tags, t, ...L.robotTestToSteps(t, kwMap) })) };
+    return { files: acc.files, notes, keywords: acc.keywords, rows: acc.tests.map((t, i) => ({ key: i, name: t.name, t, ...L.robotTestToSteps(t, kwMap) })) };
   };
   const toItem = (x, res) => {
     const { t, steps, reasons, expanded, raws } = x;
     const notes = [expanded.length ? "키워드 " + expanded.join(", ") + " 의 내용을 펼쳐 넣었습니다" : "",
                    (raws || []).length ? "코드 스텝으로 보존: " + raws.join(", ") : ""].filter(Boolean);
-    const base = { name: t.name, tags: t.tags.join(","), origin: "스크립트 임포트", proc: [], note: notes.join(" · ") };
+    const base = { name: t.name, origin: "스크립트 임포트", proc: [], note: notes.join(" · ") };
     if (!reasons.length) return { ...base, steps, level: "Low-Code" };
     const used = res.keywords.filter((k) => t.lines.some((tk) => tk[0] === k.name));
     const script = ["*** Settings ***", "Library    AppiumLibrary", "Resource    proba.resource    # 앱 실행 · 계정 변수 (실행 시 자동 주입)", "", "*** Test Cases ***", ...t.raw, ...(used.length ? ["", "*** Keywords ***", ...used.flatMap((k) => k.raw)] : [])].join("\n");

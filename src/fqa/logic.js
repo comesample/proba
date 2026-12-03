@@ -25,18 +25,6 @@ const DEFAULT_SCHED = { mode: "manual", freq: "weekly", time: "09:00", dow: 1, d
 const schedKey = (s) => { s = s || {}; return JSON.stringify([s.mode, s.freq, s.time, s.dow, s.dom, s.cron, s.tz, s.active, Object.keys(s.ev || {}).filter((k) => s.ev[k]).sort()]); };
 const FQA_MEMBERS = ["QA Lead", "김QA", "이QA", "박QA", "미지정"];
 
-/* ───────── 태그 ─────────
-   케이스 분류 · 검색용 — 실행 대상은 스위트가 정한다(계획에 태그 필터 없음: 중간 케이스가 빠지면 흐름이 끊긴다).
-   고정 3종. 자유 입력을 열면 기능 영역 태그(@login·@payment)가 들어와 스위트와 이중 관리가 된다.
-     · 기능 영역 → 스위트
-     · 접점(web/api) → surfacesOf()가 파생
-     · 불안정 → quarantined 필드
-   늘리는 건 상수 한 줄이면 되지만, 불어난 태그를 정리하는 일은 아무도 하지 않는다. */
-const TAGS = ["smoke", "regression", "critical"];
-const TAG_DESC = { smoke: "배포 직후 핵심 경로", regression: "전체 회귀", critical: "실패 시 배포 중단" };
-const tagList = (s) => String(s || "").split(",").map((x) => x.trim().replace(/^@/, "")).filter(Boolean);
-/* 필터는 OR — 하나라도 일치하면 대상 (Playwright --grep 관례) */
-const tagMatch = (c, filter) => { const f = tagList(filter); if (!f.length) return true; const t = tagList(c.tags); return f.some((x) => t.includes(x)); };
 
 /* 케이스의 최근 결과·이력·결함 수는 케이스에 저장하지 않고 실행 이력/결함에서 파생한다
    🔑 한 회차에 같은 케이스가 여러 스위트에서 돌면 하나로 합친다(suiteLogic.mergedTc).
@@ -192,4 +180,4 @@ const relPath = (u, base) => {
 /* 스위트는 ID 로 가리킨다 — 이름을 바꿔도 소속 · 계획이 끊기지 않는다. 화면에는 이름을 보여준다 */
 const suiteNm = (suites, id) => ((suites || []).find((x) => x.id === id) || {}).name || "—";
 
-export { CAUSE_BG, CAUSE_K, CAUSE_ORDER, CAUSE_TX, DEFAULT_SCHED, SURF_K, TAGS, TAG_DESC, caseFlaky, causeOf, effWorkers, envCovers, envOpts, fqaEvents, healKey, healNote, healOf, healUsable, histOf, lastOf, nextTcId, outerChecks, refKey, schedKey, suiteNm, surfacesOf, tagList, tagMatch };
+export { CAUSE_BG, CAUSE_K, CAUSE_ORDER, CAUSE_TX, DEFAULT_SCHED, SURF_K, caseFlaky, causeOf, effWorkers, envCovers, envOpts, fqaEvents, healKey, healNote, healOf, healUsable, histOf, lastOf, nextTcId, outerChecks, refKey, schedKey, suiteNm, surfacesOf };

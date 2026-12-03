@@ -98,7 +98,7 @@ export const INIT_MQA_SUITES = [
    baseBuild: 생성 기준 앱 버전 */
 const P = "id=com.example.shop:id/";
 export const INIT_MQA_CASES = [
-  { id: "TC-001", name: "로그인", systemId: 1, tags: "smoke", status: "승인", origin: "직접 작성", level: "Low-Code", code: "", mismatch: false, baseBuild: "3.2.0",
+  { id: "TC-001", name: "로그인", systemId: 1, status: "승인", origin: "직접 작성", level: "Low-Code", code: "", mismatch: false, baseBuild: "3.2.0",
     pre: "", lastDry: { at: "10:12", build: "3.2.0", env: "스테이징", result: "통과" },
     proc: [{ t: "하단 마이 탭을 누른다", e: "" }, { t: "아이디와 비밀번호를 입력한다", e: "" }, { t: "로그인 버튼을 누른다", e: "\"로그아웃\"이 보인다" }],
     steps: [
@@ -108,7 +108,7 @@ export const INIT_MQA_CASES = [
       { id: "s104", n: 3, act: "탭", loc: P + "btn_login" },
       { id: "s105", n: 3, act: "화면 확인", val: "로그아웃" },
     ] },
-  { id: "TC-002", name: "상품 검색 결과 확인", systemId: 1, tags: "smoke,regression", status: "검토중", origin: "TC 임포트", level: "Low-Code", code: "", mismatch: false, baseBuild: "3.2.0",
+  { id: "TC-002", name: "상품 검색 결과 확인", systemId: 1, status: "검토중", origin: "TC 임포트", level: "Low-Code", code: "", mismatch: false, baseBuild: "3.2.0",
     pre: "",
     proc: [{ t: "검색창을 누른다", e: "" }, { t: "\"립밤\"을 입력한다", e: "\"수분 립밤\"이 보인다" }],
     steps: [
@@ -116,7 +116,7 @@ export const INIT_MQA_CASES = [
       { id: "s202", n: 2, act: "입력", loc: P + "search_bar", val: "립밤" },
       { id: "s203", n: 2, act: "화면 확인", val: "수분 립밤" },
     ] },
-  { id: "TC-003", name: "장바구니 담기", systemId: 1, tags: "regression", status: "초안", origin: "직접 작성", level: "Low-Code", code: "", mismatch: false, baseBuild: "3.2.0",
+  { id: "TC-003", name: "장바구니 담기", systemId: 1, status: "초안", origin: "직접 작성", level: "Low-Code", code: "", mismatch: false, baseBuild: "3.2.0",
     pre: "",
     proc: [{ t: "검색창을 누른다", e: "" }, { t: "\"립밤\"을 입력한다", e: "결과 목록이 뜬다" }, { t: "두 번째 상품을 연다", e: "" }, { t: "장바구니 담기를 누른다", e: "담기 완료 안내가 뜬다" }],
     steps: [
@@ -127,13 +127,13 @@ export const INIT_MQA_CASES = [
       { id: "s305", n: 4, act: "탭", loc: P + "btn_add_cart" },
       { id: "s306", n: 4, act: "화면 확인", val: "장바구니에 담았습니다" },
     ] },
-  { id: "TC-004", name: "로그인 후 주문 내역을 연다", systemId: 1, tags: "", status: "초안", origin: "TC 임포트", level: "Low-Code", code: "", mismatch: false, baseBuild: "",
+  { id: "TC-004", name: "로그인 후 주문 내역을 연다", systemId: 1, status: "초안", origin: "TC 임포트", level: "Low-Code", code: "", mismatch: false, baseBuild: "",
     note: "테스트 관리 도구 CSV에서 가져온 절차입니다. 로그인은 절차에 쓰지 말고, 스위트에서 로그인 케이스 뒤에 두세요(주문 내역 스위트).",
     pre: "",
     proc: [{ t: "로그인한다", e: "" }, { t: "마이 탭을 누른다", e: "" }, { t: "주문 내역을 누른다", e: "\"주문 내역\"이 보인다" }],
     steps: [] },
   /* 흐름용 케이스 — 로그인은 하지 않는다. 스위트에서 로그인 케이스 뒤에 둔다 (예전에는 로그인 스텝을 복사해 들고 있었다) */
-  { id: "TC-006", name: "장바구니 비우기", systemId: 1, tags: "", status: "승인", origin: "직접 작성", level: "Low-Code", code: "", mismatch: false, baseBuild: "3.2.0", prodCaution: true,
+  { id: "TC-006", name: "장바구니 비우기", systemId: 1, status: "승인", origin: "직접 작성", level: "Low-Code", code: "", mismatch: false, baseBuild: "3.2.0", prodCaution: true,
     pre: "", lastDry: { at: "10:20", build: "3.2.0", env: "스테이징", result: "통과" },
     proc: [{ t: "장바구니 탭에서 전체 삭제를 누른다", e: "\"장바구니가 비어 있습니다\"가 보인다" }],
     steps: [
@@ -143,7 +143,7 @@ export const INIT_MQA_CASES = [
     ] },
   /* 이전 버전(v3.1.4)에서 만든 케이스 — v3.2.0 에서 '장바구니 담기' 버튼 ID가 바뀌어 4번 스텝에서 실패한다
      정식 실행(계획 '야간 회귀')에서는 원인 '요소 변경' + 로케이터 보정 제안(btn_cart_add → btn_add_cart)이 뜬다 */
-  { id: "TC-007", name: "검색 후 첫 상품 담기", systemId: 1, tags: "regression", status: "승인", origin: "직접 작성", level: "Low-Code", code: "", mismatch: false, baseBuild: "3.1.4",
+  { id: "TC-007", name: "검색 후 첫 상품 담기", systemId: 1, status: "승인", origin: "직접 작성", level: "Low-Code", code: "", mismatch: false, baseBuild: "3.1.4",
     pre: "",
     proc: [{ t: "검색창에 \"립밤\"을 입력한다", e: "" }, { t: "첫 번째 상품을 연다", e: "" }, { t: "장바구니 담기를 누른다", e: "\"장바구니에 담았습니다\"가 보인다" }],
     steps: [
@@ -155,7 +155,7 @@ export const INIT_MQA_CASES = [
     ] },
   /* 🔑 UI 와 API 가 섞인 케이스 — 화면 토스트는 "프론트가 보여준 것" 까지만 말한다.
      서버에 실제로 담겼는지는 API 로 확인해야 안다. UI 만 보면 조용히 통과한다. */
-  { id: "TC-008", name: "장바구니 담기 · 서버 반영 확인", systemId: 1, tags: "regression", status: "승인", origin: "직접 작성", level: "Low-Code", code: "", mismatch: false, baseBuild: "3.2.0",
+  { id: "TC-008", name: "장바구니 담기 · 서버 반영 확인", systemId: 1, status: "승인", origin: "직접 작성", level: "Low-Code", code: "", mismatch: false, baseBuild: "3.2.0",
     pre: "", lastDry: { at: "10:31", build: "3.2.0", env: "스테이징", result: "통과" },
     proc: [{ t: "상품 상세에서 장바구니 담기를 누른다", e: "\"장바구니에 담았습니다\"가 보인다" }, { t: "서버 장바구니를 조회한다", e: "담긴 상품이 1건이다" }],
     steps: [
@@ -165,7 +165,7 @@ export const INIT_MQA_CASES = [
       { id: "s804", n: 2, act: "응답 검증", loc: "상태코드", val: "200" },
       { id: "s805", n: 2, act: "응답 검증", loc: "$.items.length", val: "1" },
     ] },
-  { id: "TC-005", name: "상품 3개 연속 담기", systemId: 1, tags: "", status: "초안", origin: "스크립트 임포트", level: "Full-Code", mismatch: false, baseBuild: "",
+  { id: "TC-005", name: "상품 3개 연속 담기", systemId: 1, status: "초안", origin: "스크립트 임포트", level: "Full-Code", mismatch: false, baseBuild: "",
     note: "Full-Code로 가져옴 — 반복·조건·변수 대입 포함",
     pre: "", proc: [], steps: [],
     code: "*** Settings ***\nLibrary    AppiumLibrary\nResource    proba.resource    # 앱 실행 · 계정 변수 (실행 시 자동 주입)\n\n*** Test Cases ***\n상품 3개 연속 담기\n    FOR    ${i}    IN RANGE    3\n        Click Element    xpath=//android.view.ViewGroup[${i}+1]\n        Click Element    id=com.example.shop:id/btn_add_cart\n        Go Back\n    END" },

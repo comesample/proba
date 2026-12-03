@@ -11,7 +11,7 @@ import { AlertTriangle, ArrowDown, ArrowUp, Download, Layers, Plus, Save, X } fr
 import { Badge, Btn, Card, Field, Input, Modal, PageToolbar, Portal, SearchInput, SEL_CARD, SEL_IDLE, Select, Toast, useToast } from "../common/ui.jsx";
 import { useApp } from "../common/context.js";
 import { surfaceOf } from "./data.js";
-import { SURF_K, surfacesOf, tagList } from "./logic.js";
+import { SURF_K, surfacesOf } from "./logic.js";
 import * as SL from "./suiteLogic.js";
 import { exportSuiteSpec } from "./stepLogic.js";
 
@@ -54,7 +54,7 @@ export function FqaSuiteScreen() {
   const [addOpen, setAddOpen] = useState(false);
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState([]);
-  const addCands = view ? fqaCases.filter((c) => !(view.items || []).includes(c.id) && (!q || (c.id + " " + c.name + " " + (c.tags || "")).toLowerCase().includes(q.toLowerCase()))) : [];
+  const addCands = view ? fqaCases.filter((c) => !(view.items || []).includes(c.id) && (!q || (c.id + " " + c.name).toLowerCase().includes(q.toLowerCase()))) : [];
   const addPicked = () => { if (!picked.length) { flash("추가할 케이스를 고르세요"); return; } set({ items: [...draft.items, ...picked] }); setPicked([]); setAddOpen(false); setQ(""); };
 
   const save = () => {
@@ -146,7 +146,7 @@ export function FqaSuiteScreen() {
                     <span className="w-20 shrink-0 font-mono text-sky-600">{id}</span>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-slate-800">{c ? c.name : "—"}</div>
-                      {c && (tagList(c.tags).length > 0 || (c.dataset && c.dataset !== "-")) && <div className="mt-0.5 flex flex-wrap gap-1">{tagList(c.tags).map((t) => <span key={t} className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-500">{t}</span>)}{c.dataset && c.dataset !== "-" && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-500">데이터셋 {c.dataset}</span>}</div>}
+                      {c && c.dataset && c.dataset !== "-" && <div className="mt-0.5 flex flex-wrap gap-1"><span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-500">데이터셋 {c.dataset}</span></div>}
                     </div>
                     {bad && <span className="shrink-0 text-amber-700">{bad}</span>}
                     {c && c.prodCaution && <span className="shrink-0 text-amber-700" title="운영 환경 계획에 넣으면 경고합니다">운영주의</span>}
@@ -176,7 +176,7 @@ export function FqaSuiteScreen() {
       {addOpen && view && (
         <Modal title={"케이스 추가 · " + draft.name} onClose={() => setAddOpen(false)}>
           <div className="space-y-3">
-            <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="TC·이름·태그 검색" />
+            <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="TC·이름 검색" />
             <div className="text-xs text-slate-500">고른 순서대로 끝에 붙습니다</div>
             <div className="max-h-80 overflow-y-auto rounded-lg border border-slate-200">
               {addCands.map((c) => { const k = picked.indexOf(c.id); return (

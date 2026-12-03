@@ -49,7 +49,7 @@ export function FqaPlanScreen() {
   const enableJira = (on) => setJira(on ? { override: true, project: jira.project || jgc.project || "", issueType: jira.issueType || jgc.issueType || "Bug", assignee: jira.assignee != null ? jira.assignee : (jgc.assignee || ""), labels: jira.labels != null ? jira.labels : (jgc.labels || ""), titleTpl: jira.titleTpl || jgc.titleTpl || "" } : { override: false });
   const setJf = (patch) => setJira((j) => ({ ...j, ...patch }));
   const toggleB = (b) => setBrow(brow.includes(b) ? brow.filter((x) => x !== b) : [...brow, b]);
-  /* 실행 대상 = 고른 스위트를 통째로 (태그 필터 없음 — 중간 케이스가 빠지면 흐름이 끊긴다)
+  /* 실행 대상 = 고른 스위트를 통째로 (중간 케이스가 빠지면 흐름이 끊긴다)
      승인 전 · 삭제된 케이스가 든 스위트는 실행 불가 — 아래에 이유를 보여준다 (suiteLogic) */
   const draftPlan = { suiteIds: suites, suiteRoles };
   const planCases = SL.casesOfPlanSuites(draftPlan, fqaCases, fqaSuites).filter((c) => !c.quarantined);

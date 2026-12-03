@@ -7,7 +7,7 @@ import { useApp } from "../common/context.js";
 import { DatasetPicker } from "../common/DatasetPicker.jsx";
 import { STEP_ACTS } from "./data.js";
 import { SURF_K, envCovers, envOpts, lastOf, nextTcId, refKey, surfacesOf } from "./logic.js";
-import { Hdr, TagPicker, taCls } from "./parts.jsx";
+import { Hdr, taCls } from "./parts.jsx";
 import * as SL from "./suiteLogic.js";
 import * as AI from "./aiLogic.js";
 import { FqaGenModal, WebPickModal } from "./aiGen.jsx";
@@ -48,9 +48,8 @@ export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
   const initCode = (tc && tc.code) || stepsToCode(initSteps, tc || {});
   const [code, setCode] = useState(initCode);
   const [name, setName] = useState((tc && tc.name) || "");
-  const [tags, setTags] = useState((tc && tc.tags) || "");
   const [dataset, setDataset] = useState(tc ? (tc.dataset && tc.dataset !== "-" ? tc.dataset : "") : "");
-  // 운영주의 — 운영 환경에서 실데이터를 변경/삭제하는 케이스. 태그와 별개 플래그.
+  // 운영주의 — 운영 환경에서 실데이터를 변경/삭제하는 케이스.
   const [prodCaution, setProdCaution] = useState(!!(tc && tc.prodCaution));
   /* 이 케이스가 포함된 스위트 — 작업 설정의 '먼저 실행' 기본값으로 쓴다. 케이스는 스위트를 모른다 */
   const usedIn = tc ? SL.suitesOfCase(fqaSuites, tc.id) : [];
@@ -125,8 +124,8 @@ export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
     setShowProc(true); setPaste(null); flash(rows.length + "개 절차 " + (replace ? "로 바꿈" : "추가"));
   };
   const vi = LV.indexOf(view);
-  const [snap, setSnap] = useState(() => JSON.stringify({ steps: initSteps, code: initCode, committed: ei, name: (tc && tc.name) || "", tags: (tc && tc.tags) || "", dataset: tc ? (tc.dataset && tc.dataset !== "-" ? tc.dataset : "") : "", prodCaution: !!(tc && tc.prodCaution), proc: initProc }));
-  const snapNow = () => JSON.stringify({ steps, code, committed, name, tags, dataset, prodCaution, proc });
+  const [snap, setSnap] = useState(() => JSON.stringify({ steps: initSteps, code: initCode, committed: ei, name: (tc && tc.name) || "", dataset: tc ? (tc.dataset && tc.dataset !== "-" ? tc.dataset : "") : "", prodCaution: !!(tc && tc.prodCaution), proc: initProc }));
+  const snapNow = () => JSON.stringify({ steps, code, committed, name, dataset, prodCaution, proc });
   const dirty = snap !== snapNow();
   /* 사이드바 이동은 화면 안의 dirty를 모른다 — 전역 가드에 등록하고 떠날 때 해제한다 */
   useEffect(() => { setNavGuard(dirty ? "저장하지 않은 변경이 있습니다. 이동하면 사라집니다.\n\n이동할까요?" : null); return () => setNavGuard(null); }, [dirty]);
@@ -220,19 +219,19 @@ export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
   /* Low-Code는 스텝이 진실 — code를 저장하면 스텝과 어긋난 낡은 코드가 DB에 남는다(실행 시 서버가 스텝에서 생성한다).
      Full-Code는 code가 진실 — 스텝은 참고용으로 그대로 둔다(변환 시점의 흔적). */
   // origin(생성 경로)은 최초 생성 때 정해지고 이후 바뀌지 않는다 — 편집·변환·복제와 무관한 '출생' 정보
-  const body = (pc) => ({ steps: pc ? pc.steps : steps, proc: pc ? pc.proc : proc, code: isFull ? code : "", level: LV[committed], name: name.trim(), tags, dataset: dataset || "-", prodCaution, origin });
+  const body = (pc) => ({ steps: pc ? pc.steps : steps, proc: pc ? pc.proc : proc, code: isFull ? code : "", level: LV[committed], name: name.trim(), dataset: dataset || "-", prodCaution, origin });
   /* 저장 = 새 리비전 INSERT. baseRev로 낙관적 잠금 — 그 사이 남이 저장했으면 거부한다. */
   /* 충돌 후 탈출구 — 최신본을 다시 읽어 편집 상태를 갈아끼운다.
      이게 없으면 baseRev가 낡은 채로 남아 다시 저장해도 또 충돌한다(영원히 저장 불가). */
   const reload = () => {
     const c = tc || {};
     setSteps(c.steps || []); setCode(c.code || ""); setCommitted(Math.max(0, LV.indexOf(c.level)));
-    setView(c.level || "Low-Code"); setName(c.name || ""); setTags(c.tags || "");
+    setView(c.level || "Low-Code"); setName(c.name || "");
     setDataset(c.dataset && c.dataset !== "-" ? c.dataset : ""); setProdCaution(!!c.prodCaution);
     setProc(c.proc || []); setShowProc((c.proc || []).length > 0);
     setStatus(c.status || "검토중");
     baseRev.current = c.rev || 1;
-    setSnap(JSON.stringify({ steps: c.steps || [], code: c.code || "", committed: Math.max(0, LV.indexOf(c.level)), name: c.name || "", tags: c.tags || "", dataset: c.dataset && c.dataset !== "-" ? c.dataset : "", prodCaution: !!c.prodCaution, proc: c.proc || [] }));
+    setSnap(JSON.stringify({ steps: c.steps || [], code: c.code || "", committed: Math.max(0, LV.indexOf(c.level)), name: c.name || "", dataset: c.dataset && c.dataset !== "-" ? c.dataset : "", prodCaution: !!c.prodCaution, proc: c.proc || [] }));
     flash("rev " + (c.rev || 1) + " 최신본을 불러왔습니다");
   };
   /* 저장 = 새 리비전. 저장하면 검토중 — 미확정이 남거나 스텝(코드)이 없으면 초안으로 남는다 (MQA 와 같은 규칙)
@@ -247,7 +246,7 @@ export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
     const pc = PL.compactProc(proc, steps);
     const done = () => {
       setProc(pc.proc); setSteps(pc.steps); setStatus(target);
-      setSnap(JSON.stringify({ steps: pc.steps, code, committed, name, tags, dataset, prodCaution, proc: pc.proc }));
+      setSnap(JSON.stringify({ steps: pc.steps, code, committed, name, dataset, prodCaution, proc: pc.proc }));
       flash((target === "초안" ? "초안으로 저장" : "저장 · 검토 요청됨 (검토중)") + (target === "초안" && errs.length ? " — 미확정을 채우면 검토중으로 저장됩니다" : wasApproved ? " · 승인 해제" : ""));
     };
     // 아직 목록에 없는 케이스(직접 작성)면 첫 저장 = 생성
@@ -334,12 +333,7 @@ export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
       </div>
       <div className="grid grid-cols-12 gap-4">
         <div className="col-span-3 space-y-3">
-          <Card className="p-3">
-            <div className="mb-2 text-xs font-semibold text-slate-500">태그</div>
-            <TagPicker value={tags} onChange={setTags} />
-            <div className="mt-1.5 text-xs text-slate-500">목록 분류 · 검색용입니다.</div>
-          </Card>
-          {/* 운영주의 — 태그와 별개 플래그. 운영 환경 실행 시 경고(막지 않고 알린다). */}
+          {/* 운영주의 — 운영 환경 실행 시 경고(막지 않고 알린다). */}
           <Card className="p-3">
             <label className="flex cursor-pointer items-center gap-2">
               <input type="checkbox" checked={prodCaution} onChange={(e) => setProdCaution(e.target.checked)} className="accent-amber-500" />
@@ -663,7 +657,7 @@ export function FqaEditorScreen({ entry = "Low-Code", tc, onDirty, onOpen }) {
                               </div>
                             </div>
                           )}
-                          <Btn className="w-full" icon={History} onClick={() => { setSteps(verObj.steps || []); setCode(verObj.code || ""); setCommitted(Math.max(0, LV.indexOf(verObj.level))); setView(verObj.level || "Low-Code"); setName(verObj.name || name); setTags(verObj.tags || ""); setDataset(verObj.dataset && verObj.dataset !== "-" ? verObj.dataset : ""); setProc((verObj.x && verObj.x.proc) || []); setShowProc(((verObj.x && verObj.x.proc) || []).length > 0); setQa(null); flash("rev " + verObj.rev + " 내용으로 되돌림 — 저장하면 rev " + (curRev + 1) + "이 됩니다"); }}>이 리비전으로 되돌리기</Btn>
+                          <Btn className="w-full" icon={History} onClick={() => { setSteps(verObj.steps || []); setCode(verObj.code || ""); setCommitted(Math.max(0, LV.indexOf(verObj.level))); setView(verObj.level || "Low-Code"); setName(verObj.name || name); setDataset(verObj.dataset && verObj.dataset !== "-" ? verObj.dataset : ""); setProc((verObj.x && verObj.x.proc) || []); setShowProc(((verObj.x && verObj.x.proc) || []).length > 0); setQa(null); flash("rev " + verObj.rev + " 내용으로 되돌림 — 저장하면 rev " + (curRev + 1) + "이 됩니다"); }}>이 리비전으로 되돌리기</Btn>
                         </div>
                       );
                     })()}

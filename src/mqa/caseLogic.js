@@ -323,8 +323,6 @@ export const toRobot = (c) => {
   L.push("", "*** Test Cases ***", c.id + " " + c.name);
   if (c.pre) L.push(SEP + "[Documentation]" + SEP + "사전조건: " + c.pre);
   /* 시작 상태(로그인 등)는 스위트가 정한다 — 케이스 .robot 에는 넣지 않는다 */
-  const tags = String(c.tags || "").split(/[,\s]+/).filter(Boolean);
-  if (tags.length) L.push(SEP + "[Tags]" + SEP + tags.join(SEP));
   /* 절차가 있으면 묶음마다 '# 절차 n' 주석을 넣는다 — .robot 만 보는 사람도 무엇을 검증하는 줄인지 알 수 있게 */
   let lastN = null;
   (c.steps || []).forEach((s) => {
@@ -417,12 +415,12 @@ export const parseRobot = (text, fileName) => {
     if (!raw.trim() || raw.trim().startsWith("#")) return;
     const isTest = /test case|task/.test(sec); const isKw = /keyword/.test(sec);
     if (!isTest && !isKw) { if (/^(test setup|suite setup)/i.test(raw) && /open application/i.test(raw)) out.notes.push("앱 열기·닫기 설정(Open Application)은 가져오지 않습니다 — 스위트가 한 번 열고 순서대로 이어서 실행합니다"); return; }
-    if (!/^\s/.test(raw)) { cur = { name: raw.trim(), lines: [], tags: [], args: [], raw: [raw] }; (isTest ? out.tests : out.keywords).push({ ...cur, src: fileName }); cur = (isTest ? out.tests : out.keywords)[(isTest ? out.tests : out.keywords).length - 1]; return; }
+    if (!/^\s/.test(raw)) { cur = { name: raw.trim(), lines: [], args: [], raw: [raw] }; (isTest ? out.tests : out.keywords).push({ ...cur, src: fileName }); cur = (isTest ? out.tests : out.keywords)[(isTest ? out.tests : out.keywords).length - 1]; return; }
     if (!cur) return;
     cur.raw.push(raw);
     const tok = raw.trim().split(/\s{2,}|\t+/).map((x) => x.trim()).filter(Boolean);
     if (!tok.length) return;
-    if (/^\[tags\]$/i.test(tok[0])) { cur.tags = tok.slice(1); return; }
+    if (/^\[tags\]$/i.test(tok[0])) { out.notes.push("[Tags] 는 가져오지 않습니다 — 실행 대상은 스위트가 정합니다"); return; }
     if (/^\[arguments\]$/i.test(tok[0])) { cur.args = tok.slice(1); return; }
     if (/^\[/.test(tok[0])) return;
     cur.lines.push(tok);

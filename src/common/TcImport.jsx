@@ -125,13 +125,12 @@ export function ScriptImport({ title, desc, accept, fileRe, fileErr, fileHint, p
           {res.notes.map((n) => <div key={n} className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">{n}</div>)}
           <div className="max-h-72 overflow-auto rounded-lg border border-slate-200">
             <table className="w-full text-xs">
-              <thead><tr className="sticky top-0 bg-slate-50 text-left text-slate-500"><th className="w-8 px-2 py-2"></th><th className="font-medium">테스트</th><th className="font-medium">가져오는 방식</th><th className="font-medium">태그</th></tr></thead>
+              <thead><tr className="sticky top-0 bg-slate-50 text-left text-slate-500"><th className="w-8 px-2 py-2"></th><th className="font-medium">테스트</th><th className="font-medium">가져오는 방식</th></tr></thead>
               <tbody>{res.rows.map((r) => (
                 <tr key={r.key} className="border-t border-slate-100 align-top">
                   <td className="px-2 py-2"><input type="checkbox" checked={!off[r.key]} onChange={(e) => setOff({ ...off, [r.key]: !e.target.checked })} className="accent-sky-600" /></td>
                   <td className="py-2 text-slate-800">{r.name}</td>
                   <td className="py-2">{renderMode(r)}</td>
-                  <td className="py-2 text-slate-500">{(r.tags || []).join(", ") || "—"}</td>
                 </tr>
               ))}</tbody>
             </table>

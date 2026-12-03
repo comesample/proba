@@ -88,10 +88,10 @@ export function FqaRecordScreen({ onDone, onEdit }) {
   // 목업 시뮬 — 실제로는 CLI가 세션 토큰으로 스텝을 업로드하면 이 화면이 받는다
   const simulate = () => { setSteps(REC_CAPTURED); setPhase("done"); flash("스텝 " + REC_CAPTURED.length + "개 수신 (데모 시뮬)"); };
   const stK2 = { setup: ["info", "세션 없음"], waiting: ["warn", "● CLI 연결 대기"], recording: ["live", "● 녹화 중"], done: ["pass", "수신 완료"] };
-  /* 캡처 결과는 곧바로 저장하지 않는다 — 에디터로 넘겨 스텝 다듬기·검증·태그를 거친 뒤 저장한다.
+  /* 캡처 결과는 곧바로 저장하지 않는다 — 에디터로 넘겨 스텝 다듬기·검증을 거친 뒤 저장한다.
      여기서는 케이스를 만들지 않는다(에디터가 첫 저장 때 생성). origin으로 '레코딩 생성'을 남긴다. */
   const openInEditor = () => {
-    const c = { id: nextTcId(fqaCases), origin: "레코딩", name: name || "레코딩 TC", tags: "", status: "초안", level: "Low-Code", dataset: "-", steps };
+    const c = { id: nextTcId(fqaCases), origin: "레코딩", name: name || "레코딩 TC", status: "초안", level: "Low-Code", dataset: "-", steps };
     onEdit ? onEdit(c) : onDone && onDone("레코딩 완료");
   };
   return (
@@ -193,7 +193,7 @@ export function FqaRecordScreen({ onDone, onEdit }) {
                 ))}
               </div>
             )}
-            {/* TC명은 녹화 결과를 보고 정한다. 이후 스텝 다듬기·태그·검증은 에디터에서. 스위트에 넣는 것은 스위트 · 목록 화면에서 */}
+            {/* TC명은 녹화 결과를 보고 정한다. 이후 스텝 다듬기·검증은 에디터에서. 스위트에 넣는 것은 스위트 · 목록 화면에서 */}
             {steps.length > 0 && (
               <div className="flex items-end gap-3 border-t border-slate-200 px-4 py-3">
                 <div className="min-w-0 flex-1"><Field label="TC 이름"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 로그인 정상 동작" /></Field></div>

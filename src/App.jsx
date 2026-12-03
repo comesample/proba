@@ -44,10 +44,10 @@ const stampSeeds = (arr) => (arr || []).map((o, i) => { if (o.createdAt) return 
 /* 케이스 시드에 리비전을 채운다 — 현재본도 이력에 들어 있어야 한다(최초 작성 = rev 1).
    TC-055처럼 versions를 직접 정의한 시드는 그 뒤에 현재 rev를 얹는다. */
 /* MQA 케이스의 리비전 보존 필드 — FQA 케이스에는 없어서 undefined 로 남는다 */
-const mqaX = (c) => (c.proc ? { proc: c.proc || [], prodCaution: !!c.prodCaution, pre: c.pre || "" } : undefined);   // 스위트·시작 상태는 케이스가 아니라 스위트가 가진다
+const mqaX = (c) => (c.proc ? { proc: c.proc || [], prodCaution: !!c.prodCaution, pre: c.pre || "" } : undefined);   // 스위트 · 계정 · 시작 상태는 케이스가 갖지 않는다
 const seedCases = (arr) => stampSeeds(arr).map((c) => {
   const rev = c.rev || 1;
-  const head = { rev, at: c.updatedAt, by: c.updatedBy, note: "", level: c.level, steps: c.steps || [], code: c.code || "", name: c.name, tags: c.tags || "", dataset: c.dataset || "-", acctRole: c.acctRole || "", x: mqaX(c) };
+  const head = { rev, at: c.updatedAt, by: c.updatedBy, note: "", level: c.level, steps: c.steps || [], code: c.code || "", name: c.name, dataset: c.dataset || "-", x: mqaX(c) };
   return { ...c, rev, versions: [head, ...(c.versions || [])] };
 });
 
@@ -149,7 +149,7 @@ export default function App() {
   const revSnap = (c, rev, note) => ({
     rev, at: c.updatedAt || auditNow(), by: c.updatedBy || currentUser, note: note || "",
     level: c.level, steps: c.steps || [], code: c.code || "",
-    name: c.name, tags: c.tags || "", dataset: c.dataset || "-", acctRole: c.acctRole || "",
+    name: c.name, dataset: c.dataset || "-",
     x: mqaX(c),   // MQA 전용 필드(자연어 절차·사전조건 원문) — FQA 는 읽지 않는다. 관리 수준·코드는 level·code 로 FQA 와 공유
   });
   /* 🔑 미저장 변경 보호 — dirty 상태는 각 화면 안에 있고 사이드바는 그것을 모른다.
@@ -225,7 +225,7 @@ export default function App() {
        tc_revision 테이블에 "저장될 때마다 새 행"을 넣는다. 현재본도 이력에 들어 있다.
          · diff가 아니라 전체 스냅샷 (스텝 20개·코드 100줄 규모 — 용량은 무의미, diff 저장은 임의 비교를 막는다)
          · 개수를 자르지 않는다 — 실행 이력이 특정 리비전을 참조하면 잘라낸 순간 추적이 끊긴다
-       실 구현: tc_revision(case_id, rev, level, steps JSONB, code TEXT, name, suite, tags, …, author, created_at)
+       실 구현: tc_revision(case_id, rev, level, steps JSONB, code TEXT, name, dataset, …, author, created_at)
                 INSERT 한 번 + SELECT 한 번. diff 계산은 화면이 한다(서버는 스냅샷만 준다). */
     fqaCases,
     addFqaCase: (c) => setFqaCases((x) => {
