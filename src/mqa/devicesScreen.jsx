@@ -64,10 +64,14 @@ export function MqaDevicesScreen() {
     setSel(runners.length);
     setModal({ step: "token", name, token });
   };
-  const reissue = () => {
-    if ((r.devices || []).some((d) => d.busy)) { flash("단말이 작업 중입니다 — 작업이 끝난 뒤 재발급하세요"); return; }
-    if (!window.confirm(r.name + " 의 등록 토큰을 재발급할까요?\n\n지금 연결은 끊기고, PC에서 새 토큰으로 다시 등록해야 합니다. PC를 바꾸거나 러너를 다시 설치할 때 씁니다.")) return;
+  /* 토큰 재발급 — 누르면 먼저 영향을 보여주고, 그래도 [재발급] 을 누를 때만 바꾼다.
+     러너를 지우고 새로 만드는 것과 달리 러너 ID 가 유지되어 이 러너를 쓰는 실행 계획 · 예약이 그대로 이어진다.
+     작업 중이어도 막지 않는다 — 토큰 유출이 의심되면 바로 끊어야 하므로 '중단됩니다' 로 알린다 */
+  const [reConfirm, setReConfirm] = useState(false);
+  const reissue = () => setReConfirm(true);
+  const doReissue = () => {
     updateMqaRunner(r.id, { status: "설치 대기", lastSeen: "—", checks: {}, devices: [] });
+    setReConfirm(false);
     setModal({ step: "token", name: r.name, token: newToken(), reissue: true });
   };
   const del = () => {
@@ -251,6 +255,24 @@ export function MqaDevicesScreen() {
           <Prereq />
         </div>
       </div>
+      {/* 토큰 재발급 확인 — 무엇이 멈추는지 보여준다 */}
+      {reConfirm && r && (() => {
+        const ps = mqaPlans.filter((p) => p.runnerId === r.id);
+        const busyN = (r.devices || []).filter((d) => d.busy).length;
+        return (
+          <Modal title={"등록 토큰 재발급 · " + r.name} onClose={() => setReConfirm(false)}>
+            <div className="space-y-3 text-sm">
+              <ul className="space-y-1.5 text-slate-700">
+                <li className="flex gap-2"><span className="text-slate-400">·</span>{rs === "설치 대기" ? "지금 토큰은 더 이상 쓸 수 없게 됩니다 — 새 토큰으로 설치하세요" : "지금 연결이 끊기고, PC에서 새 토큰으로 다시 등록해야 다시 쓸 수 있습니다"}</li>
+                {ps.length > 0 && <li className="flex gap-2"><span className="text-slate-400">·</span><span>이 러너를 쓰는 실행 계획 <b className="font-medium">{ps.length}건</b> — 다시 등록할 때까지 실행되지 않습니다 <span className="text-slate-500">({ps.map((p) => p.name).join(", ")})</span></span></li>}
+                {busyN > 0 && <li className="flex gap-2 text-red-700"><span>·</span>진행 중인 작업 {busyN}건이 중단됩니다</li>}
+              </ul>
+              <div className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">쓰는 경우: PC 교체 · 러너 재설치 · 토큰 분실 · 토큰 유출 의심. 러너를 지우고 새로 만드는 것과 달리 실행 계획의 러너 지정은 그대로 유지됩니다.</div>
+              <div className="flex justify-end gap-2 pt-1"><Btn onClick={() => setReConfirm(false)}>취소</Btn><Btn kind="danger" icon={KeyRound} onClick={doReissue}>재발급</Btn></div>
+            </div>
+          </Modal>
+        );
+      })()}
       {tokenModal}
       <Toast msg={msg} />
     </div>
